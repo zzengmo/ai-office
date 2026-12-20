@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Office.gd" id="1"]
+[ext_resource type="Script" path="res://Office/Studio.gd" id="2"]
+[ext_resource type="Script" path="res://Connection/Projects.gd" id="3"]
+
+[node name="Office" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="Studio" type="Node2D" parent="."]
+script = ExtResource("2")
+
+[node name="Projects" type="Node" parent="."]
+script = ExtResource("3")
