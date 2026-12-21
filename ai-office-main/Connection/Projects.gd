@@ -10,6 +10,8 @@ const SETTINGS := "user://office.cfg"
 var demo := Demo.new()
 var base_url := "http://127.0.0.1:8000"
 var mode := 0
+var review_required := false
+var server_mode := ""
 var available := []
 var models := {}
 var id := ""
@@ -33,6 +35,9 @@ func _ready() -> void:
 	if settings.load(SETTINGS) == OK:
 		base_url = settings.get_value("connection","url",base_url)
 		mode = settings.get_value("connection","mode",0)
+	if "--office-local" in OS.get_cmdline_user_args():
+		mode = 2
+		base_url = "http://127.0.0.1:8000"
 	var timer := Timer.new()
 	add_child(timer)
 	timer.timeout.connect(poll)
@@ -54,6 +59,7 @@ func configure(next_mode: int, url: String) -> void:
 func clear() -> void:
 	generation += 1
 	id = ""
+	review_required = false
 	title = ""
 	status = ""
 	progress = 0
@@ -76,6 +82,7 @@ func request(route: String, body := {}, after := 0) -> Dictionary:
 	var path := "/projects/"+id+"/"+route
 	match route:
 		"models": path = "/models"
+		"news": path = "/news"
 		"list","new": path = "/projects"
 		"events": path += "?after_id=%d&limit=100" % after
 	var client := HTTPRequest.new()
@@ -109,25 +116,29 @@ func load_models() -> void:
 	var data := await request("models")
 	if token != generation or failed(data,"models"):
 		return
+	server_mode = data.get("mode","")
 	available = data.models
 	if available.is_empty():
 		problem.emit("사용 가능한 모델이 없습니다.")
 		return
 	var default_id: String = available.front().model_id
 	for item in available:
-		if item.model_id == "gpt-6-luna":
+		if item.model_id == ("gpt-4o-mini" if server_mode=="live" else "gpt-6-luna"):
 			default_id = item.model_id
 	for role in Demo.KEYS.slice(0,4):
 		models[role] = {"model_id":default_id,"reasoning_effort":null}
 	error = ""
 	changed.emit()
 
-func start(prompt: String) -> void:
+func start(prompt: String, news_id := "") -> void:
 	if busy or prompt.is_empty() or models.is_empty():
 		return
 	clear()
 	title = prompt
-	await submit("new",{"prompt":prompt,"models":models.duplicate(true)})
+	var payload := {"prompt":prompt,"models":models.duplicate(true)}
+	if not news_id.is_empty():
+		payload["news_id"] = news_id
+	await submit("new",payload)
 
 func confirm(candidate: String, idea: String, customer: String, budget: Variant) -> void:
 	if busy or syncing or status != "awaiting_confirmation":
@@ -179,6 +190,11 @@ func sync_state(token: int) -> void:
 	var state := await request("status")
 	if token != generation or failed(state,"tasks"):
 		return
+	var was_waiting := review_required
+	review_required = state.get("review_required",false)
+	if (was_waiting and not review_required) or (status=="completed" and not results.has("report")):
+		results.erase("strategy")
+		results.erase("finance")
 	status = state.status
 	progress = int(state.progress)
 	for task in state.tasks:

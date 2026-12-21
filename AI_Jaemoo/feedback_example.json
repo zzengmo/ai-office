@@ -1,0 +1,50 @@
+{
+  "summary": "시간 제약 없이 직무별 모의 면접을 반복할 수 있다 · 월 10,000원 × 100명 가정 · 타당성 68/100점",
+  "data": {
+    "value_proposition": "시간 제약 없이 직무별 모의 면접을 반복할 수 있다",
+    "customer_segments": [
+      "첫 면접을 앞둔 대학생"
+    ],
+    "revenue_model": "월 구독",
+    "swot": {
+      "strengths": [
+        "반복 연습 가능"
+      ],
+      "weaknesses": [
+        "피드백 품질 검증 필요"
+      ],
+      "opportunities": [
+        "대학 취업센터와 제휴 가능성"
+      ],
+      "threats": [
+        "무료 대체 서비스"
+      ]
+    },
+    "mvp_features": [
+      "직무별 질문",
+      "답변 피드백"
+    ],
+    "pricing_assumptions": {
+      "price_krw": 10000,
+      "monthly_customers": 100,
+      "basis": "검산용 가정. 월 1만 원에 100명이 결제하는 경우를 가정하며 실제 수요는 사전 예약으로 검증한다."
+    },
+    "risks": [
+      {
+        "risk": "무료 이용에 그침 (가능성 높음, 영향 높음)",
+        "mitigation": "조기 신호 · 체험 20명 중 결제 2명 미만 / 대응 · 가격과 무료 체험 범위를 따로 실험한다."
+      },
+      {
+        "risk": "피드백 신뢰 하락 (가능성 중간, 영향 높음)",
+        "mitigation": "조기 신호 · 답변 10건 중 오류 2건 이상 / 대응 · 직무별 평가표로 검토하고 오류 유형을 수정한다."
+      }
+    ],
+    "source_ids": [],
+    "limitations": [
+      "검색 근거 없는 예시이며 실제 시장 전망이 아니다.",
+      "전략 검색 참고 [T1] https://example.org/demo-a",
+      "전략 검색 참고 [T2] https://example.org/demo-b",
+      "전략 검색 참고 [T3] https://example.org/demo-study"
+    ]
+  }
+}

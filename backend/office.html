@@ -1,0 +1,13 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI OFFICE · 창업 프로젝트</title><link rel="stylesheet" href="/ui/office.css"></head>
+<body><header><div class="wrap"><a class="brand" href="/"><i class="mark"></i>AI OFFICE</a><span class="pill" id="mode">연결 중</span><a class="push" href="/#history">프로젝트</a><a href="/">새로 시작</a></div></header>
+<main><div role="alert" id="error"></div>
+<div id="home"><section class="hero"><div class="eyebrow">새 프로젝트</div><h1>어떤 사업을 시작하고 싶나요?</h1>
+<div class="sub">직접 적거나 아래 뉴스에서 출발해 보세요. 후보를 확인한 뒤 분석을 시작합니다.</div>
+<form id="start"><textarea aria-label="사업 아이디어" id="prompt" maxlength="1000" required placeholder="예) 반려견 보호자를 위한 수제 간식 정기 배송을 해보고 싶어요."></textarea>
+<div id="picked" hidden></div><div class="row"><select hidden id="model" aria-label="사용할 모델"></select><small id="notice" class="sub"></small><button class="primary" id="begin" disabled>아이디어 탐색　→</button></div></form></section>
+<div class="row sectionhead"><h2>뉴스에서 찾은 사업 기회</h2><small id="newsTime"></small></div>
+<p class="sub">최근 7일의 경제·산업 기사입니다. 제안은 제목을 바탕으로 만든 가설이며, 원문은 새 창에서 열립니다.</p>
+<div id="news" class="grid" aria-live="polite"><div class="wait"></div></div>
+<section id="history"><div class="row sectionhead"><h2>내 프로젝트</h2><button id="reload" class="text">목록 새로고침</button></div><div class="card" id="saved"></div></section></div>
+<div id="project" hidden><div id="intro"></div><div id="status" aria-live="polite"></div><div id="panel"></div></div>
+</main><script src="/ui/common.js"></script><script src="/ui/workspace.js"></script></body></html>

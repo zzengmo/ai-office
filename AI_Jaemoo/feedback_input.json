@@ -1,0 +1,30 @@
+{
+  "project_id": "c1079851-2b82-4c26-9621-55eef755f595",
+  "input": {
+    "prompt": "취업 준비생에게 도움이 되는 사업",
+    "selected_idea": "대학생 모의 면접 서비스",
+    "target_customer": "취업 준비 대학생",
+    "budget_krw": 1000000
+  },
+  "model_id": "gpt-4o-mini",
+  "reasoning_effort": null,
+  "previous_results": {
+    "research": {
+      "summary": "연습 기회가 부족하다는 가설을 검토하는 예시",
+      "data": {
+        "business_name": "면접연습실",
+        "problem": "반복 연습 기회 부족",
+        "solution": "맞춤형 면접 질문과 답변 피드백",
+        "target_segments": [
+          "대학생"
+        ],
+        "market_findings": [],
+        "competitors": [],
+        "sources": [],
+        "limitations": [
+          "실제 검색을 하지 않은 시연 자료"
+        ]
+      }
+    }
+  }
+}

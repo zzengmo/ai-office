@@ -1,3 +1,11 @@
-# Godot 4+ specific ignores
+.env
+.env.*
+.venv/
+engine/
+__pycache__/
+*.pyc
+*.db*
+*.sqlite*
 .godot/
-/android/
+*.bak
+AI_Jaemoo/demo_result.json

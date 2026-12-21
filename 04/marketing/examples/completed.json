@@ -1,0 +1,152 @@
+{
+  "project_id": "ce06c70c-b148-4039-a98f-99ccb49a707f",
+  "input": {
+    "prompt": "취업 지원 창업",
+    "selected_idea": "대학생 AI 모의면접",
+    "target_customer": "취업 준비 대학생",
+    "budget_krw": 1000000
+  },
+  "previous_results": {
+    "research": {
+      "summary": "대학생의 첫 면접 연습",
+      "data": {
+        "business_name": "면접한걸음",
+        "problem": "연습 상대를 찾기 어려움",
+        "solution": "혼자 하는 모의면접과 답변 피드백",
+        "target_segments": [
+          "졸업반 대학생"
+        ],
+        "market_findings": [],
+        "competitors": [],
+        "sources": [],
+        "limitations": [
+          "가상 사업 예시. 시장 근거 미확인"
+        ]
+      }
+    },
+    "strategy": {
+      "summary": "첫 체험부터 피드백 제공",
+      "data": {
+        "value_proposition": "질문별 답변 개선",
+        "customer_segments": [
+          "첫 면접 준비생"
+        ],
+        "revenue_model": "월 구독",
+        "swot": {
+          "strengths": [
+            "반복 연습"
+          ],
+          "weaknesses": [
+            "인지도"
+          ],
+          "opportunities": [],
+          "threats": []
+        },
+        "mvp_features": [
+          "첫 면접 무료 체험"
+        ],
+        "pricing_assumptions": {
+          "price_krw": 10000,
+          "monthly_customers": 100,
+          "basis": "가정"
+        },
+        "risks": [
+          {
+            "risk": "이탈",
+            "mitigation": "다음 질문 추천"
+          }
+        ],
+        "source_ids": [],
+        "limitations": [
+          "가격 검증 전"
+        ]
+      }
+    },
+    "finance": {
+      "summary": "월간 시뮬레이션",
+      "data": {
+        "period": "monthly",
+        "currency": "KRW",
+        "price_krw": 10000,
+        "monthly_customers": 100,
+        "fixed_costs": [
+          {
+            "name": "server",
+            "amount_krw": 200000
+          },
+          {
+            "name": "marketing",
+            "amount_krw": 100000
+          }
+        ],
+        "variable_cost_per_customer_krw": 2000,
+        "revenue_krw": 1000000,
+        "cost_krw": 500000,
+        "profit_krw": 500000,
+        "break_even_customers": 38,
+        "assumptions": [
+          "월 100명 가정"
+        ],
+        "limitations": []
+      }
+    },
+    "marketing": {
+      "summary": "졸업반 학생의 첫 면접 체험을 모집합니다.",
+      "data": {
+        "persona": "모의면접 파트너를 찾는 졸업반 학생",
+        "brand_message": "내일의 면접을 오늘 한 번 연습하세요.",
+        "channels": [
+          {
+            "name": "교내 게시판",
+            "plan": "관리자 승인 후 체험 링크 게시",
+            "budget_krw": 0
+          },
+          {
+            "name": "인스타그램",
+            "plan": "답변 개선 전후 영상으로 체험 유도",
+            "budget_krw": 100000
+          }
+        ],
+        "campaigns": [
+          {
+            "title": "1주 · 모집",
+            "content": "홍보 게시판에서 신청 수 집계"
+          },
+          {
+            "title": "2주 · 실험",
+            "content": "두 문안의 체험률 비교"
+          },
+          {
+            "title": "3주 · 개선",
+            "content": "이탈이 높은 첫 질문 수정"
+          },
+          {
+            "title": "4주 · 검토",
+            "content": "채널별 완료 수 비교 후 다음 달 배정 결정"
+          }
+        ],
+        "ad_copy": [
+          "연습할 상대가 없나요? 지금 무료로 한 번 연습해 보세요.",
+          "혼자서도 답변을 점검할 수 있어요. 지금 무료로 한 번 연습해 보세요."
+        ],
+        "kpis": [
+          {
+            "name": "첫 면접 완료",
+            "target": "월 30명",
+            "measurement": "링크별 첫 완료 사용자 집계"
+          }
+        ],
+        "source_ids": [],
+        "limitations": [
+          "모의 캠페인",
+          "인스타그램 유료 집행 전 중단 조건을 정하세요.",
+          "당월 고객당 공헌이익 8,000원 가정에서 배정액 100,000원만 회수하려면 광고로 추가된 유료 고객이 최소 13명 필요합니다. 다른 고정비는 제외한 조건입니다.",
+          "마케팅 제안에 연결된 조사 출처가 없어 현장 검증이 필요합니다."
+        ],
+        "monthly_budget_krw": 100000
+      }
+    }
+  },
+  "model_id": null,
+  "reasoning_effort": null
+}

@@ -40,11 +40,15 @@ var moved := false
 var notice: PanelContainer
 var message: Label
 var notice_timer := 0.0
+var news_id := ""
+var news_button: Button
 var idea: LineEdit
 var customer: LineEdit
 var budget: LineEdit
 var model_rows := {}
 var active_candidate := 0
+var choice_drafts := {}
+var draft_budget := ""
 var last_detail := ""
 var shown_choices := false
 var restoring_layout := false
@@ -138,7 +142,11 @@ func build_bars() -> void:
 	prompt = UI.field(ask,"어떤 사업을 시작하고 싶나요?  예) 100만 원으로 가능한 창업")
 	prompt.add_theme_stylebox_override("normal",UI.style("24223f",8,"",6))
 	prompt.add_theme_font_size_override("font_size",18)
-	prompt.text_submitted.connect(func(_text): begin())
+	prompt.text_submitted.connect(func(_text): begin.call_deferred())
+	prompt.text_changed.connect(func(_value):
+		if not prompt.text.strip_edges(): clear_news())
+	news_button = UI.button(ask,"뉴스 추천",open_news)
+	news_button.tooltip_text = "최근 경제·산업 기사에서 아이디어 찾기"
 	start_button = UI.button(ask,"아이디어 탐색",begin,true,21)
 	UI.icon(start_button,"arrow")
 	start_button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -256,7 +264,13 @@ func open_sheet(key: String, heading: String) -> void:
 	sheet.show()
 	layout()
 
+func remember_choice() -> void:
+	if page == "choices" and is_instance_valid(idea) and is_instance_valid(customer) and is_instance_valid(budget):
+		choice_drafts[active_candidate] = [idea.text, customer.text]
+		draft_budget = budget.text
+
 func close_sheet() -> void:
+	remember_choice()
 	page = ""
 	world.select(-1)
 	sheet.hide()
@@ -270,14 +284,85 @@ func toast(text: String) -> void:
 	notice.size.y = 0
 
 func reset_map() -> void:
+	clear_news()
 	close_sheet()
 	world.clear()
 	shown_choices = false
 	active_candidate = 0
+	choice_drafts.clear()
+	draft_budget = ""
 	restoring_layout = false
 	notice.hide()
 
+func clear_news() -> void:
+	news_id = ""
+	news_button.text = "뉴스 추천"
+
+func take_news(item: Dictionary) -> void:
+	news_id = item.id
+	prompt.text = item.idea
+	news_button.text = "기사 변경"
+	close_sheet()
+	prompt.grab_focus()
+	prompt.caret_column = prompt.text.length()
+	toast("주제를 수정한 뒤 아이디어 탐색을 누르세요.")
+
+func open_news() -> void:
+	open_sheet("news","뉴스에서 아이디어 찾기")
+	if api.mode != 2:
+		UI.paragraph(content,"뉴스 추천은 통합 서버에서 이용할 수 있습니다.",UI.MUTED)
+		UI.button(content,"연결 설정",open_connection)
+		return
+	if news_id:
+		UI.button(content,"기사 연결 해제",func():
+			clear_news()
+			close_sheet())
+	var target := content
+	var msg := UI.paragraph(content,"최근 7일의 경제·산업 기사를 불러오는 중입니다.",UI.MUTED)
+	var data: Dictionary = await api.request("news")
+	if not is_instance_valid(target) or content != target or page != "news":
+		return
+	var articles: Array = data.get("items",[])
+	if articles.is_empty():
+		msg.text = "뉴스를 불러오지 못했어요. 다시 시도하거나 사업 주제를 직접 입력하세요."
+		UI.button(content,"다시 시도",open_news)
+		return
+	msg.text = "제목을 바탕으로 제안한 사업 가설입니다. 기사 원문에서 배경을 확인하세요."
+	for story in articles:
+		var card := UI.col(UI.panel(content),8)
+		UI.paragraph(card,story.publisher+"  ·  "+str(story.date).left(10),UI.MUTED,14)
+		UI.paragraph(card,story.title,UI.INK,17)
+		UI.paragraph(card,"추천  ·  "+story.idea,UI.MINT,16)
+		var actions := UI.row(card)
+		UI.button(actions,"이 주제로 시작",take_news.bind(story),true)
+		if str(story.url).begins_with("https://"):
+			UI.button(actions,"원문 열기",OS.shell_open.bind(story.url))
+
+func format_budget(_value: String) -> void:
+	var raw := budget.text.replace(",","").strip_edges()
+	if raw.is_empty():
+		budget.text = ""
+		return
+	for ch in raw:
+		if not "0123456789".contains(ch):
+			return
+	var digits := budget.text.left(budget.caret_column).replace(",","").length()
+	var out := ""
+	for i in raw.length():
+		if i and (raw.length()-i)%3 == 0:
+			out += ","
+		out += raw[i]
+	if out != budget.text:
+		budget.text = out
+		var pos := 0
+		while pos < out.length() and digits > 0:
+			if out[pos] != ",":
+				digits -= 1
+			pos += 1
+		budget.caret_column = pos
+
 func begin() -> void:
+	prompt.apply_ime()
 	var text := prompt.text.strip_edges()
 	if text.is_empty():
 		prompt.grab_focus()
@@ -285,14 +370,18 @@ func begin() -> void:
 	elif not api.models:
 		open_connection()
 	else:
-		api.start(text)
+		api.start(text,news_id)
 
 func run_clicked() -> void:
+	if api.review_required and api.base_url == "http://127.0.0.1:8000":
+		OS.shell_open(api.base_url+"/review/"+api.id.uri_encode())
+		return
 	if api.error:
 		api.poll()
 	elif api.status == "awaiting_confirmation":
 		open_choices()
 	elif api.status in ["completed","failed"]:
+		prompt.clear()
 		api.clear()
 		prompt.grab_focus()
 	else:
@@ -312,7 +401,7 @@ func refresh() -> void:
 		restoring_layout = true
 	world.sync_session(api.status,restoring_layout)
 	title.text = api.title if api.title else "새 프로젝트"
-	mode_button.text = "●  "+MODES[api.mode]
+	mode_button.text = ("●  서버 시연" if api.server_mode=="demo" else "●  실제 API") if api.mode==2 and api.server_mode else "●  "+MODES[api.mode]
 	stage.text = STATES.get(api.status,"") if api.id else ""
 	entry.visible = api.id.is_empty()
 	start_button.disabled = api.busy
@@ -350,6 +439,9 @@ func refresh() -> void:
 	if api.error:
 		latest.text = api.error
 		action = "다시 연결"
+	if api.review_required:
+		action = "재무 검토"
+		summary = "브라우저에서 계획을 승인하면 마케팅과 보고서가 이어집니다."
 	run_action.text = action
 	run_action.disabled = api.busy
 	run_text.text = "%s   %d%%   ·   %s" % [summary,api.progress,api.updated]
@@ -455,6 +547,10 @@ func home() -> void:
 	zoom_by(0.1)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused is LineEdit and not focused.get_global_rect().has_point(event.position):
+			focused.apply_ime()
 	if event.is_action_pressed("ui_cancel"):
 		close_sheet()
 		get_viewport().gui_release_focus()
@@ -601,6 +697,7 @@ func open_choices() -> void:
 		UI.button(content,"새 프로젝트",api.clear)
 		return
 	var cards := UI.row(content)
+	var heading: Label
 	for i in data.candidates.size():
 		var item: Dictionary = data.candidates[i]
 		var selected_card: bool = i == active_candidate
@@ -608,11 +705,15 @@ func open_choices() -> void:
 		if selected_card:
 			backdrop.add_theme_stylebox_override("panel",UI.style("20394a",14,UI.MINT,14))
 		var card := UI.col(backdrop,9)
-		UI.paragraph(card,item.title,UI.MINT,18)
-		UI.paragraph(card,item.target_customer,UI.INK,15)
+		var heading_label := UI.paragraph(card,item.title,UI.MINT,18)
+		if selected_card:
+			heading = heading_label
+		if item.target_customer:
+			UI.paragraph(card,item.target_customer,UI.INK,15)
 		UI.paragraph(card,item.problem,UI.MUTED,15)
 		UI.paragraph(card,item.reason,UI.MUTED,15)
-		UI.paragraph(card,"근거  "+" · ".join(item.source_ids),UI.MUTED,14)
+		if item.source_ids:
+			UI.paragraph(card,"근거  "+" · ".join(item.source_ids),UI.MUTED,14)
 		if data.candidates.size() > 1:
 			UI.button(card,"선택됨" if active_candidate==i else "선택",choose.bind(i),active_candidate==i)
 	UI.label(content,"사업 주제",16)
@@ -621,8 +722,21 @@ func open_choices() -> void:
 	customer = UI.field(row,"대상 고객 (선택)")
 	budget = UI.field(row,"초기 예산 (원, 선택)")
 	var chosen: Dictionary = data.candidates[active_candidate]
-	idea.text = chosen.title
-	customer.text = chosen.target_customer
+	var draft: Array = choice_drafts.get(active_candidate, [chosen.title, chosen.target_customer])
+	idea.max_length = 300
+	customer.max_length = 300
+	idea.text = draft[0]
+	customer.text = draft[1]
+	budget.text_changed.connect(format_budget)
+	budget.text = draft_budget
+	format_budget(budget.text)
+	heading.text = idea.text
+	idea.text_changed.connect(func(value):
+		heading.text = value if value else "주제를 입력하세요.")
+	budget.text_submitted.connect(func(_value): confirm.call_deferred())
+	idea.tooltip_text = "보고서에 사용할 사업 주제 (최대 300자)"
+	customer.tooltip_text = "대상 고객은 비워 둘 수 있습니다."
+	budget.tooltip_text = "초기 자금은 원 단위로 입력하세요. 미정이면 비워 두세요."
 	UI.label(content,"직원 모델과 추론 강도",16,UI.MINT)
 	model_controls(content)
 	for limit in data.limitations:
@@ -633,17 +747,21 @@ func open_choices() -> void:
 
 func choose(index: int) -> void:
 	store_models()
-	var previous := budget.text
+	remember_choice()
 	active_candidate = index
 	open_choices()
-	budget.text = previous
 
 func confirm() -> void:
+	idea.apply_ime()
+	customer.apply_ime()
+	budget.apply_ime()
 	var value := budget.text.replace(",","").strip_edges()
 	if not idea.text.strip_edges():
+		idea.grab_focus()
 		toast("사업 주제를 입력하세요.")
 		return
-	if value and (not value.is_valid_int() or value.to_int() < 0 or value.length()>18):
+	if value and (not value.is_valid_int() or value.begins_with("+") or value.begins_with("-") or value.to_int() > 9007199254740991 or value.length()>18):
+		budget.grab_focus()
 		toast("예산은 0 이상의 원 단위 정수로 입력하세요.")
 		return
 	store_models()
@@ -702,6 +820,8 @@ func fill_staff() -> void:
 			Results.counts(box,{})
 	if api.results.has(key):
 		UI.label(content,"업무 결과",18,world.COLORS[selected])
+		if key == "finance" and api.base_url == "http://127.0.0.1:8000":
+			UI.button(content,"손익계산서 · 비용 근거 열기",OS.shell_open.bind(api.base_url+"/review/"+api.id.uri_encode()))
 		Results.show_result(content,key,api.results[key],api.results.get("research",{}).get("data",{}))
 	elif not task:
 		UI.paragraph(content,["아이디어를 찾고 고객과 경쟁사를 조사합니다.","고객 가치와 수익 구조를 분석합니다.",
@@ -744,6 +864,8 @@ func open_report() -> void:
 			UI.label(card,metric[0],14,UI.MUTED)
 			var color: String = UI.BAD if value!=null and value<0 else metric[2]
 			UI.paragraph(card,UI.money(value),color,21)
+	if api.base_url == "http://127.0.0.1:8000":
+		UI.button(content,"손익계산서 포함 HTML 보고서 열기",OS.shell_open.bind(api.base_url+"/#"+api.id.uri_encode()))
 	Results.show_result(content,"report",result,api.results.research.data)
 	UI.label(content,"전체 사용량",18,UI.MINT)
 	Results.counts(content,api.usage.get("total",{}))
