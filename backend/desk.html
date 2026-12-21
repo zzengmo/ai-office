@@ -243,14 +243,14 @@ async function showShorts(){
 
 function render(){
  ++seq;clearTimeout(timer);ready=false
- let pages={home:'진행 상황',...names,development:'개발 · 웹 데모',shorts:'쇼츠 스튜디오',tasks:'실행 목록',sources:'자료실'}
+ let pages={home:'진행 상황',...names,development:N.development?.status==='unsupported'?'개발 · 제작 범위':'개발 · 웹 데모',shorts:'쇼츠 스튜디오',tasks:'실행 목록',sources:'자료실'}
  tab=location.hash.slice(1);if(!Object.hasOwn(pages,tab))tab='home'
  $('nav').innerHTML='<strong class="logo">AI <span style="color:#8ee7ce">OFFICE</span></strong><a href="../../">프로젝트 · 비교</a>'+Object.entries(pages).map(([k,t],i)=>(i===1?small('업무 단계'):i===7?small('실행과 검증'):'')+'<a href="#'+k+'" class="'+(k===tab?'active':'')+'">'+(i>0&&i<7?'0'+i+'　':'')+t+'</a>').join('')
  $('head').innerHTML='<b>'+(readonly?'저장본 · ':'')+mode()+'</b><span>자료 '+Object.keys(sources).length+'건　·　'+S.progress+'%　<button id="refresh">새로고침</button> '+(tab==='report'&&S.status==='completed'?'<button class="primary" id="print">인쇄 / PDF 저장</button>':'')+'</span>'
  let body='',task=S.tasks.find(t=>t.task_key===tab),heading=tab==='home'?P.selected_idea||P.prompt:tab==='report'&&D.report?D.report.title:pages[tab]
  if(tab==='home')body=overview()+(S.status==='awaiting_confirmation'?panel('<a class="btn" href="../../?choose='+encodeURIComponent(P.project_id)+'">후보 선택 · 예산 입력 →</a>'):'')+usageSummary()
  else if(tab==='shorts')body=S.status==='completed'?'<div id="shorts">대본 준비 중…</div>':panel('사업계획서가 완성되면 쇼츠를 제작할 수 있습니다.')
- else if(tab==='development')body=prototypeSection()
+ else if(tab==='development')body=prototypeSection()+gameEditor()
  else if(tab==='sources')body=library(true)
  else if(tab==='tasks')body=roadmap()+(D.finance&&F?feedback():'')
  else if(!D[tab]||tab==='report'&&S.status!=='completed')body=panel('<h3>'+purposes[Object.keys(names).indexOf(tab)]+'</h3>'+esc(task?.error||task?.message||'이전 단계 완료 후 시작합니다.')+queries(tab)+'<p>'+link('home','진행 상황 보기')+'</p>')+handoff(tab)
@@ -262,11 +262,32 @@ function render(){
  $('view').innerHTML='<h1>'+esc(heading)+'</h1>'+(S.status==='failed'?warn('실패한 업무부터 다시 시작할 수 있습니다. LIVE에서는 사용료가 발생할 수 있습니다. <button id="retry">재시도</button>'):'')+body
  if(readonly)document.querySelectorAll('input').forEach(el=>el.disabled=true)
  if(tab==='shorts')showShorts()
+ if($('game-history'))showGameHistory($('game-history'))
  if($('approve'))ready=true
+}
+function gameEditor(){
+ const game=N.development
+ if(readonly||!game?.rules)return ''
+ const dodge=game.kind==='dodge'
+ const example=dodge?'30초, 생명 3개, 초당 20점':'45초, 주문당 150점, 쉬움'
+ const help='5~600초 · 기본 점수 1~1,000점 · 쉬움, 보통, 어려움'+(dodge?' · 생명 1~5개 또는 시간 무제한':'')
+ return panel('<h3>게임 규칙 수정</h3><p>'+help+'</p>'+
+  '<label>바꿀 규칙 <input id="game-request" maxlength="250" placeholder="'+example+'"></label> '+
+  '<button class="primary" id="revise-game">새 버전 만들기</button>'+
+  '<p id="game-feedback" role="status"></p><div id="game-history"></div>')
+}
+async function showGameHistory(container){
+ try{
+  const game=await api('development')
+  const earlier=game.history.filter(entry=>entry.version!==game.version)
+  if(earlier.length)container.innerHTML='<h3>이전 버전</h3>'+earlier.map(entry=>
+   '<a class="btn" target="_blank" rel="noopener" href="'+base+'/prototype?version='+entry.version+'">v'+entry.version+' · '+esc(entry.request)+' ↗</a>').join(' ')
+ }catch(e){container.textContent=e.message}
 }
 function prototypeSection(){
  const d=N.development
  if(!d)return panel('사업계획서 확정 후 웹 데모가 준비됩니다.')
+ if(d.status==='unsupported')return title('08B','게임 제작 범위')+panel('<h3>'+esc(d.name)+'</h3>'+warn(esc(d.message))+note('사업계획서는 보고서 탭에서 확인하세요.'))
  const url=readonly?'prototype.html':base+'/prototype'
  const src=readonly?'prototype.zip':base+'/development/source'
  const img=readonly?'preview.png':base+'/development/preview'
@@ -376,6 +397,19 @@ document.onchange=async e=>{
 }
 document.onclick=async e=>{
  let el=e.target.closest('button,a');if(!el)return
+ if(el.id==='revise-game'){
+  const request=$('game-request').value.trim()
+  const status=$('game-feedback')
+  if(!request){status.textContent='변경할 규칙을 입력하세요.';return}
+  el.disabled=true
+  status.textContent='새 버전의 조작과 점수를 확인하고 있습니다.'
+  try{
+   await api('development/revise',{version:N.development.version,request})
+   await load()
+  }catch(error){status.textContent=error.message}
+  finally{el.disabled=false}
+  return
+ }
  if(el.dataset.source){e.preventDefault();$('drawer').innerHTML='<button id="close">닫기 ×</button><h2>근거 상세</h2>'+source(el.dataset.source,true);$('drawer').hidden=false;$('drawer').scrollTop=0;$('close').focus();return}
  if(el.id==='save-perf'){
   try{el.disabled=true;N.performance=await api('marketing/performance',campaignValues());el.textContent='저장 완료';$('error').textContent=''}

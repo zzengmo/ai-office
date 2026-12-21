@@ -45,7 +45,7 @@ dialog{color:var(--cocoa);text-align:center;width:min(90%,420px);border:4px soli
 dialog::backdrop{background:#0d132a85}
 #mascot{width:178px;display:block;margin:auto;transform:rotate(-10deg)}
 h2{font-size:28px;margin:0 0 10px;letter-spacing:-1px}
-dialog p{font-size:15px;line-height:1.85;margin:0 auto 18px}
+dialog p{font-size:15px;line-height:1.85;margin:0 auto 18px;white-space:pre-line;word-break:keep-all}
 #start{color:white;background:#bf4029;padding:13px 28px;width:90%;font-size:19px;
 border-radius:16px;box-shadow:0 5px #783324}
 @media(max-height:790px){.pan canvas{max-height:14vh}.awning{height:30px}header{padding:12px 5% 9px}.fillings{margin-top:19px}body{padding-top:10px}}
@@ -70,6 +70,10 @@ border-radius:16px;box-shadow:0 5px #783324}
 const project=__PROJECT__
 const $=id=>document.getElementById(id)
 document.title=project.name
+const rules=project.rules
+const cookTime={easy:1800,normal:1550,hard:1050}[rules.difficulty]
+const burnTime={easy:4800,normal:3200,hard:1750}[rules.difficulty]
+$('clock').textContent=rules.seconds+'초'
 const colors={
  empty:['#343441','#484857','#191823'], dough:['#ffe7ab','#fff7ce','#cc9450'],
  baking:['#eba146','#ffcf67','#9b4b20'], gold:['#ce6529','#ffb737','#853421'],
@@ -146,7 +150,7 @@ const steps={
 }
 const pans=[]
 let selected=0,order=0,score=0,combo=0,end=0,playing=false,best=0,served=0
-const record='fish-v1-'+project.name
+const record='fish-v1-'+project.name+(rules.seconds===60 && rules.difficulty==='normal' && rules.points===100?'':JSON.stringify(rules))
 try{best=Number(localStorage.getItem(record))||0}catch{}
 function choose(index){
  selected=index
@@ -171,17 +175,17 @@ function advance(pan,now){
  const elapsed=now-pan.since
  const cooking=pan.step==='first'||pan.step==='second'
  if(!cooking&&pan.step!=='flip'&&pan.step!=='serve')return
- if(cooking&&elapsed>=1550){
-  show(pan,pan.step==='first'?'flip':'serve',pan.since+1550)
+ if(cooking&&elapsed>=cookTime){
+  show(pan,pan.step==='first'?'flip':'serve',pan.since+cookTime)
   return advance(pan,now)
  }
- if(!cooking&&elapsed>=3200){
+ if(!cooking&&elapsed>=burnTime){
   show(pan,'burn',now)
   combo=0
   updateScore()
   return
  }
- pan.bar.style.transform='scaleX('+(cooking?elapsed/1550:1-elapsed/3200)+')'
+ pan.bar.style.transform='scaleX('+(cooking?elapsed/cookTime:1-elapsed/burnTime)+')'
 }
 function press(pan){
  const now=performance.now()
@@ -204,7 +208,7 @@ function press(pan){
   case 'serve':{
    const match=pan.flavor===order
    combo=match?combo+1:0
-   const gain=match?100+Math.min(combo-1,10)*10:25
+   const gain=match?rules.points+Math.min(combo-1,10)*10:Math.floor(rules.points/4)
    served++
    score+=gain
    $('tip').textContent=(match?'주문 성공!':'다른 손님에게 판매')+' +'+gain+'점'
@@ -233,7 +237,7 @@ function frame(now){
 function home(finished=false){
  $('headline').textContent=finished?'오늘 장사 끝!':'꼬리부터 붕어빵'
  $('guide').textContent=finished?served+'개 판매 · '+score+'점 · 최고 '+best+'점':
- '60초 동안 주문에 맞춰 구워 보세요. 틀을 눌러 반죽과 속을 채우고, 초록색이 되면 뒤집고 한 번 더 익혀 판매하세요!'
+ project.scope.join(' · ')+'\n틀에 반죽과 속을 채우고 초록색이 되면 뒤집으세요. 한 번 더 익히면 판매할 수 있어요!'
  $('start').textContent=finished?'다시 도전':'장사 시작'
  $('welcome').showModal()
 }
@@ -258,7 +262,7 @@ $('start').onclick=()=>{
  updateScore()
  for(const pan of pans)show(pan,'empty',0)
  $('tip').textContent='틀을 눌러 반죽을 부으세요.'
- end=performance.now()+60000
+ end=performance.now()+rules.seconds*1000
  playing=true
  requestAnimationFrame(frame)
 }

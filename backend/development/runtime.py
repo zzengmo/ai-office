@@ -13,10 +13,12 @@ from pydantic import Field
 
 from backend.shared.contracts import StrictModel
 from . import build, render
-from backend.shared.topics import game_kind
+from .games import SUPPORTED, classify, rules_for, describe
+from backend.shared.topics import game_request
 
 LOCK = threading.Lock()
 TYPES = {
+ "dodge": ("비행 시작", ["좌우 이동", "소행성 회피", "생존 점수"]),
  "bakery": ("장사 시작", ["주문 확인", "반죽과 속 채우기", "뒤집고 판매하기"]),
  "collection": ("무료 뽑기", ["별 조각 뽑기", "수집 도감", "중복 기록"]),
  "interview": ("면접 연습 시작", ["면접 질문","답변 점검","연습 기록"]),
@@ -45,8 +47,11 @@ def clean(text):
 def plan(model, request, old):
     kind=model["kind"]
     title=model["name"]
-    if game_kind(title):
-        kind = game_kind(title)
+    topic = model.get("topic", title)
+    proposed = model.get("proposed", {})
+    game, reason = classify(topic, proposed)
+    if game:
+        kind = game
     elif re.search(r"카페|커피|식당|음식점|맛집|베이커리|레스토랑", title):
         kind="cafe"
     elif re.search(r"교육|강의|학습|과외|학원|코딩 수업", title):
@@ -59,14 +64,28 @@ def plan(model, request, old):
         kind="planner"
     elif re.search(r"AI|SaaS|분석|자동화",title,re.I) and kind=="shop":
         kind="features"
-    action,scope=TYPES[kind]
     name=clean(title)
+    if reason:
+        return dict(kind="unsupported", name=name, message=reason + " " + SUPPORTED)
+    action,scope=TYPES[kind]
     brand=name.split()[0][:12] if name.split() else "프로토타입"
     if kind=="interview":
         brand="답변연습실"
     values=dict(theme=old.get("theme","light"),compact=old.get("compact",False),
                 search=old.get("search",kind in ("shop","cafe","booking","school")))
-    if request:
+    if kind in ("dodge", "bakery"):
+        previous = old.get("rules", {}) if old.get("kind") == kind else {}
+        try:
+            rules = rules_for(kind, topic, proposed, previous, request)
+        except ValueError as exc:
+            if request:
+                raise HTTPException(422, str(exc)) from exc
+            return dict(kind="unsupported", name=name, message=str(exc) + " " + SUPPORTED)
+        values["rules"] = rules
+        scope = describe(kind, rules)
+    elif kind == "collection" and request:
+        raise HTTPException(422, "무료 수집 도감은 현재 규칙 수정을 지원하지 않습니다.")
+    elif request:
         if re.search("밝|라이트|흰색",request):
             values["theme"]="light"
         elif re.search("어둡|어두|다크|검정",request):
@@ -86,7 +105,7 @@ def plan(model, request, old):
         items=[brand+" "+x for x in ("기본 상품","체험 상품","추천 상품")]
     elif kind=="school":
         items=[f"{i+1}강 · {f}" for i,f in enumerate(items)]
-    return dict(release=2,kind=kind,action=action,scope=scope,brand=brand,name=name,items=items,
+    return dict(release=3 if game else 2,kind=kind,action=action,scope=scope,brand=brand,name=name,items=items,
                 price=model["price"],pitch=clean(model["pitch"]),audience=clean(model["audience"]).split(".")[0][:28],
                 features=[clean(x) for x in model["features"]], **values)
 
@@ -131,7 +150,23 @@ def check(path, kind):
             pan.click()
             page.locator("#pan0[data-step=flip]").click()
             page.locator("#pan0[data-step=serve]").click()
-            assert int(page.locator("#points").inner_text()) > 0
+            assert int(page.locator("#points").inner_text()) == page.evaluate("project.rules.points")
+        elif kind == "dodge":
+            page.keyboard.down("ArrowRight")
+            page.wait_for_function("Number(document.querySelector('#sky').dataset.shipX) > 260")
+            page.keyboard.up("ArrowRight")
+            page.keyboard.down("ArrowLeft")
+            page.wait_for_function("Number(document.querySelector('#sky').dataset.shipX) < 220")
+            page.keyboard.up("ArrowLeft")
+            page.locator("#sky").click()
+            page.wait_for_function("Number(document.querySelector('#points').textContent) > 0")
+            page.wait_for_function("lives === rules.lives - 1")
+            if page.evaluate("rules.lives === 1"):
+                page.wait_for_selector("#sky[data-state=lost]")
+                page.click("#start")
+                assert page.locator("#points").inner_text() == "0"
+            else:
+                assert page.locator("#sky").get_attribute("data-state") == "playing"
         elif kind == "collection":
             assert page.locator(".unlocked").count() == 1
             page.click("#start")
@@ -182,9 +217,19 @@ def generate(database,pid,request="",version=None,manual=False):
                 raise HTTPException(409,"변경된 버전을 다시 열어 주세요.")
             raw=build(db,pid)
             model=plan(raw,request,old)
-            if old and not request and all(old.get(k)==v for k,v in model.items()) and (folder(database,pid,old["version"])/"index.html").exists():
+            if old and not request and all(old.get(k)==v for k,v in model.items()) and (
+                old.get("status") == "unsupported" or (folder(database,pid,old["version"])/"index.html").exists()
+            ):
                 return old
             v=db.execute("SELECT COALESCE(MAX(version),0)+1 FROM prototype_versions WHERE project_id=?",(pid,)).fetchone()[0]
+        if model["kind"] == "unsupported":
+            if request:
+                raise HTTPException(422, model["message"])
+            result = dict(**model, status="unsupported", verified=False, preview=False)
+            with database.transaction() as db:
+                note(db,pid,"development",result)
+                note(db,pid,"build",dict(step=0, status="unsupported", label="게임 규칙 지원 범위 확인"))
+            return result
         path=folder(database,pid,v)
         while path.exists():
             v+=1
@@ -224,7 +269,8 @@ def generate(database,pid,request="",version=None,manual=False):
                 if manual and db.execute("SELECT status FROM projects WHERE project_id=?",(pid,)).fetchone()[0]!="completed":
                     raise HTTPException(409,"재무안이 변경됐습니다.")
                 note(db,pid,"development",result)
-                note(db,pid,"build",dict(step=10,label=PHASES[9],status="completed"))
+                note(db,pid,"build",dict(step=10,label=PHASES[9] if verified else "브라우저 검수 필요",
+                                         status="completed" if verified else "unverified"))
                 db.execute("INSERT INTO prototype_versions VALUES (?,?,?)",(pid,v,json.dumps(result,ensure_ascii=False)))
             return result
         except Exception:
@@ -242,7 +288,10 @@ def install(app,database):
             if row[0]!="completed":
                 raise HTTPException(409,"사업계획서 확정 후 열 수 있습니다.")
             result=current(db,pid)
-        if not result or not (folder(database,pid,result["version"])/"index.html").exists():
+        if result.get("status") == "unsupported":
+            return result
+        legacy_game = result.get("release", 1) < 3 and game_request(result.get("name", ""))
+        if not result or legacy_game or not (folder(database,pid,result["version"])/"index.html").exists():
             return generate(database,pid,manual=True)
         return result
 
@@ -256,11 +305,15 @@ def install(app,database):
 
     @app.post("/projects/{project_id}/development/revise")
     def revise(project_id:str,body:Revision):
+        if not body.request.strip():
+            raise HTTPException(422, "변경할 내용을 입력하세요.")
         return generate(database,project_id,body.request.strip(),body.version,True)
 
     @app.get("/projects/{project_id}/prototype")
     def prototype(project_id:str,version:int|None=None):
         info=load(project_id)
+        if info.get("status") == "unsupported" and version is None:
+            raise HTTPException(422, info["message"])
         v=version if version is not None else info["version"]
         with database.connection() as db:
             if not db.execute("SELECT 1 FROM prototype_versions WHERE project_id=? AND version=?",(project_id,v)).fetchone():
@@ -278,5 +331,7 @@ def install(app,database):
     @app.get("/projects/{project_id}/development/source")
     def source(project_id:str):
         info=load(project_id)
+        if info.get("status") == "unsupported":
+            raise HTTPException(422, info["message"])
         return FileResponse(folder(database,project_id,info["version"])/"source.zip",
                             filename=f"prototype-v{info['version']}.zip")

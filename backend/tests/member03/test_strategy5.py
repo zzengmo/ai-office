@@ -6,6 +6,16 @@ from backend.strategy.business import Strategy
 
 
 class StrategyTests(unittest.TestCase):
+    def test_game_settings_reach_development_without_changing_finance_contract(self):
+        example = sample()
+        example["context"]["input"]["selected_idea"] = "우주선 장애물 회피 게임"
+        rules = dict(kind="dodge", seconds=45, lives=3, points=5, difficulty="easy")
+        example["extended"]["game_rules"] = rules
+        details = {}
+        result = simulate(example, details)
+        self.assertEqual(details["game_rules"], rules)
+        Strategy.model_validate(result["strategy"]["data"])
+
     def test_report_and_contract(self):
         details = {}
         result = simulate(sample(), details)["strategy"]

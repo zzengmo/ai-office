@@ -4,6 +4,10 @@ from dataclasses import dataclass
 
 
 def game_kind(topic):
+    if re.search(r"피하|피해|피할|피하면서|회피|dodge|avoid", topic, re.I) and re.search(
+        r"우주선|운석|소행성|유성|장애물|혜성|meteor|asteroid|obstacle", topic, re.I
+    ):
+        return "dodge"
     if not re.search(r"게임|game|오락", topic, re.I):
         return ""
     if re.search(r"붕어\s*빵|잉어\s*빵|타이야키", topic):
@@ -11,6 +15,12 @@ def game_kind(topic):
     if re.search(r"가챠|뽑기|수집형|gacha", topic, re.I):
         return "collection"
     return ""
+
+
+def game_request(topic):
+    if re.search(r"보드\s*게임\s*카페|게임\s*(?:개발\s*)?(?:학원|강의|레슨|예약|대여|커뮤니티|쇼핑몰)", topic):
+        return False
+    return bool(game_kind(topic) or re.search(r"게임|오락|games?\b|\bRPG\b", topic, re.I))
 
 
 @dataclass(frozen=True)
@@ -24,6 +34,11 @@ class Profile:
 
 def profile(topic):
     kind = game_kind(topic)
+    if kind == "dodge":
+        return Profile("짧게 기록에 도전하는 모바일·PC 이용자",
+                       "설치 없이 손쉬운 조작으로 반사 신경을 시험하고 싶다.",
+                       ("키보드·터치로 우주선 이동", "소행성 충돌과 남은 생명 표시", "생존 시간 득점과 재도전"),
+                       "첫 비행 후 재도전 비율", "아케이드 게임 커뮤니티")
     if kind == "bakery":
         return Profile("짧게 즐길 요리 게임을 찾는 모바일·PC 이용자",
                        "긴 설치 과정 없이 바로 한 판을 즐기고 싶다.",

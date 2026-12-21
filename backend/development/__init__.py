@@ -1,9 +1,7 @@
-import json
 """Build a local, non-transactional prototype from approved project data."""
+import json
 import re
 from pathlib import Path
-from backend.shared.topics import game_kind
-
 
 
 def short(value, limit):
@@ -26,9 +24,14 @@ def build(connection, project_id):
         if re.search(pattern,name,re.I):
             kind=label
             break
-    kind = game_kind(name) or kind
+    rules = connection.execute(
+        "SELECT json_extract(payload,'$.details.game_rules') FROM office_notes WHERE project_id=? AND kind='strategy'",
+        (project_id,),
+    ).fetchone()
+    proposed = json.loads(rules[0]) if rules and rules[0] else {}
     features = [short(f,54) for f in strategy.get("mvp_features",[]) if f.strip()][:4]
-    return dict(source_ids=sorted(set(strategy.get("source_ids",[])+results.get("marketing",{}).get("source_ids",[]))),kind=kind, name=short(name,52), audience=short(project["target_customer"],48),
+    return dict(topic=name, proposed=proposed,
+                source_ids=sorted(set(strategy.get("source_ids",[])+results.get("marketing",{}).get("source_ids",[]))),kind=kind, name=short(name,52), audience=short(project["target_customer"],48),
                 pitch=short(results.get("marketing",{}).get("brand_message") or
                             strategy.get("value_proposition") or research.get("solution"),100),
                 features=features or [short(research.get("solution") or name,54)],
@@ -38,6 +41,6 @@ def build(connection, project_id):
 
 
 def render(model):
-    templates = {"bakery": "bakery.html", "collection": "collection.html"}
+    templates = {"bakery": "bakery.html", "collection": "collection.html", "dodge": "dodge.html"}
     template = Path(__file__).with_name(templates.get(model["kind"], "prototype.html")).read_text(encoding="utf8")
     return template.replace("__PROJECT__",json.dumps(model,ensure_ascii=False).replace("<",r"\u003c"))

@@ -13,6 +13,54 @@ from types import SimpleNamespace
 
 
 class DevelopmentTests(unittest.TestCase):
+    def test_game_rules_and_supported_scope(self):
+        model = dict(name="우주선으로 소행성 피하기", kind="features", price=0,
+                     features=[], pitch="", audience="초보자",
+                     proposed=dict(kind="dodge", seconds=90, difficulty="easy", lives=2))
+        result = plan(model, "", {})
+        self.assertEqual(result["rules"], dict(seconds=90, difficulty="easy", lives=2, points=10))
+        changed = plan(model, "30초, 목숨 3개, 초당 5점, 어려움", result)
+        self.assertEqual(changed["rules"], dict(seconds=30, difficulty="hard", lives=3, points=5))
+        self.assertEqual(plan(model, "", changed), changed)
+        bakery = dict(model, name="붕어빵 게임 45초 주문당 150점", proposed={})
+        self.assertEqual(plan(bakery, "", {})["rules"], dict(seconds=45, points=150, difficulty="normal"))
+        for topic in ("퍼즐 게임", "붕어빵 게임에 2인 대전 추가", "우주선 슈팅 게임"):
+            self.assertEqual(plan(dict(model, name=topic, proposed={}), "", {})["kind"], "unsupported")
+
+    def test_dodge_and_unsupported_through_approval(self):
+        with tempfile.TemporaryDirectory() as root, TestClient(create_app(db_path=Path(root)/"games.db")) as client:
+            def approve(topic, selected=None):
+                pid = client.post("/projects", json={"prompt":topic}).json()["project_id"]
+                base = "/projects/" + pid
+                client.post(base+"/confirm", json={"candidate_id":"candidate-01", "selected_idea":selected}).raise_for_status()
+                client.post(base+"/finance/approve", json={"choice":"final","approval_version":1}).raise_for_status()
+                self.assertEqual(client.get(base+"/status").json()["status"], "completed")
+                return base
+
+            base = approve("우주선으로 소행성을 피하는 웹 게임을 만들어 광고로 돈 벌고 싶어")
+            dev = client.get(base+"/development").json()
+            self.assertEqual(dev["kind"], "dodge")
+            self.assertTrue(dev["verified"])
+            self.assertEqual(dev["rules"]["lives"], 1)
+            first = client.get(base+"/prototype").content
+            revision = client.post(base+"/development/revise", json={"version":1,"request":"목숨 3개, 30초, 초당 20점"})
+            revision.raise_for_status()
+            self.assertEqual(revision.json()["version"], 2)
+            updated = client.get(base+"/evidence").json()["notes"]["development"]
+            self.assertEqual(updated["version"], 2)
+            self.assertEqual(updated["rules"]["lives"], 3)
+            self.assertEqual(client.get(base+"/prototype?version=1").content, first)
+            self.assertNotEqual(client.get(base+"/prototype").content, first)
+            self.assertEqual(client.post(base+"/development/revise", json={"version":2,"request":"목숨 8개"}).status_code, 422)
+            self.assertEqual(client.get(base+"/development").json()["version"], 2)
+
+            other = approve("소행성 피하기 게임", "장기 게임을 만들어줘")
+            self.assertEqual(client.get(other+"/status").json()["development"]["status"], "unsupported")
+            self.assertTrue(client.get(other+"/results/report").json()["data"]["markdown"])
+            self.assertEqual(client.get(other+"/development").json()["history"], [])
+            self.assertEqual(client.get(other+"/prototype").status_code, 422)
+            self.assertEqual(client.get(other+"/development/source").status_code, 422)
+
     def test_all_web_flows(self):
         for name,kind in [('온라인 쇼핑몰','shop'),('카페 메뉴','cafe'),('예약 서비스','booking'),
                           ('영어 강의','school'),('AI 면접','interview'),('작업 분석','features'),

@@ -3,6 +3,7 @@ extends Control
 const UI = preload("res://Panels/Kit.gd")
 const Results = preload("res://Panels/Results.gd")
 const STATES := {"idle":"대기", "queued":"대기", "running":"업무 중", "completed":"완료",
+	"unsupported":"지원 범위 확인", "unverified":"검수 필요",
 	"skipped":"중단", "failed":"실패", "discovering":"탐색 중", "awaiting_confirmation":"선택 대기","awaiting_finance_approval":"재무 승인 대기","":"준비"}
 const MODES := ["시연 데이터","시연 데이터 · 조사 실패","서버 연결"]
 
@@ -198,7 +199,7 @@ func update_step(index: int, state: String) -> void:
 		"running":
 			prefix = "●  "
 			bg = color+"45"
-		"failed":
+		"failed", "unsupported", "unverified":
 			prefix = "!  "
 			bg = "652d49"
 			color = UI.BAD
@@ -418,6 +419,7 @@ func refresh() -> void:
 	dashboard.visible = api.results.has("research")
 	report.disabled = not api.results.has("report")
 	web.visible = api.mode == 2 and api.status == "completed"
+	web.text = "제작 범위" if api.development.get("status") == "unsupported" else "웹 데모"
 	latest.text = "직원을 클릭해 말을 걸거나 담당 업무를 확인해 보세요."
 	if api.logs:
 		latest.text = api.logs.back().message
@@ -458,6 +460,8 @@ func refresh() -> void:
 		close_sheet()
 	if api.status == "completed":
 		summary = "웹 데모와 사업계획서를 확인하세요." if api.development.get("status") == "completed" else "사업계획서를 확인하세요."
+		if api.development.get("status") == "unsupported":
+			summary = "보고서 완성 · 게임 제작 범위를 확인하세요."
 	if api.error:
 		latest.text = api.error
 		action = "다시 연결"
@@ -1069,6 +1073,11 @@ func developer_panel(parent: Node) -> void:
 		UI.button(root,"다시 연결",open_staff.bind(5))
 		return
 	UI.paragraph(root,Results.brief(data.name,38),UI.MINT,18)
+	if data.get("status") == "unsupported":
+		UI.paragraph(root,"게임 제작 범위",UI.INK,18)
+		UI.paragraph(root,data.message,UI.BAD,16)
+		UI.paragraph(root,"사업계획서는 보고서에서 확인하세요.",UI.MUTED,15)
+		return
 	Results.metric(root,"웹 데모  v%d" % int(data.version),"브라우저 검수 완료" if data.verified else "검수 필요")
 	var screen := TextureRect.new()
 	screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1082,8 +1091,17 @@ func developer_panel(parent: Node) -> void:
 	var actions := UI.row(root,8)
 	UI.button(actions,"웹사이트 실행 ↗",prototype_link.bind("prototype"),true)
 	UI.button(actions,"소스 ZIP ↓",prototype_link.bind("development/source"))
-	var field := UI.field(root,"예: 다크 모드로 변경해 줘")
-	UI.paragraph(root,"밝게 / 다크 모드 / 모바일 / 넓게 / 가격 동기화 / 목록 검색 추가·삭제",UI.MUTED,13)
+	if data.kind == "collection":
+		return
+	var example := "예: 다크 모드로 변경해 줘"
+	var help := "밝게 / 다크 모드 / 모바일 / 넓게 / 가격 동기화 / 목록 검색 추가·삭제"
+	if data.has("rules"):
+		example = "30초, 생명 3개, 초당 20점" if data.kind == "dodge" else "45초, 주문당 150점, 어려움"
+		help = "시간 5~600초 · 기본 점수 1~1,000점 · 쉬움 / 보통 / 어려움"
+		if data.kind == "dodge":
+			help += " · 생명 1~5개 · 무제한"
+	var field := UI.field(root,example)
+	UI.paragraph(root,help,UI.MUTED,13)
 	var revise := Button.new()
 	revise.text = "수정 요청"
 	UI.decorate(revise)

@@ -36,7 +36,16 @@ class Milestone(Record):
     criterion: Text
 
 
+class GameRules(Record):
+    kind: Literal["bakery", "dodge", "collection", "unsupported"]
+    seconds: int | None = Field(default=None, ge=5, le=600)
+    lives: int | None = Field(default=None, ge=1, le=5)
+    points: int | None = Field(default=None, ge=1, le=1000)
+    difficulty: Literal["easy", "normal", "hard"] = "normal"
+
+
 class Plan(Strategy):
+    game_rules: GameRules | None = None
     risks: list[Hazard] = Field(min_length=1)
     ratings: list[Rating]
     competitors: list[Rival]
@@ -67,7 +76,7 @@ def evaluate(plan, sources):
 
 
 def deliver(plan, total, sources, notes, queries):
-    data = plan.model_dump(exclude={"ratings","competitors","roadmap","risks"})
+    data = plan.model_dump(exclude={"ratings","competitors","roadmap","risks","game_rules"})
     data["risks"] = [dict(risk=f"{x.risk} (가능성 {x.likelihood}, 영향 {x.impact})",
                           source_ids=x.source_ids, mitigation=f"조기 신호 · {x.signal} / 대응 · {x.mitigation}") for x in plan.risks]
     cited = {ref for x in plan.ratings + plan.competitors for ref in x.refs}
@@ -85,6 +94,8 @@ def deliver(plan, total, sources, notes, queries):
     result = {"summary":f"{base.value_proposition} · 월 {p.price_krw:,}원 × {p.monthly_customers:,}명 가정 · 타당성 {label}",
               "data":base.model_dump()}
     detail = plan.model_dump(include={"ratings","competitors","roadmap","risks"})
+    if plan.game_rules:
+        detail["game_rules"] = plan.game_rules.model_dump(exclude_none=True)
     detail.update(total=total, sources=sources, search_queries=queries, limitations=data["limitations"])
     return result, detail
 
