@@ -3,13 +3,14 @@ extends Control
 const UI = preload("res://Panels/Kit.gd")
 const Results = preload("res://Panels/Results.gd")
 const STATES := {"idle":"대기", "queued":"대기", "running":"업무 중", "completed":"완료",
-	"skipped":"중단", "failed":"실패", "discovering":"탐색 중", "awaiting_confirmation":"선택 대기","":"준비"}
+	"skipped":"중단", "failed":"실패", "discovering":"탐색 중", "awaiting_confirmation":"선택 대기","awaiting_finance_approval":"재무 승인 대기","":"준비"}
 const MODES := ["시연 데이터","시연 데이터 · 조사 실패","서버 연결"]
 
 @onready var world = $Studio
 @onready var api = $Projects
 var title: Label
 var mode_button: Button
+var selected_mode := false
 var stage: Label
 var prompt: LineEdit
 var start_button: Button
@@ -22,8 +23,13 @@ var sound_button: Button
 var chimes := preload("res://Audio/Chimes.gd").new()
 var latest: Label
 var report: Button
+var dashboard: Button
+var web: Button
 var toolbar: VBoxContainer
 var zoom_label: Label
+var follow_button: Button
+var last_speech := ""
+var previous_focus: WeakRef
 var tags := []
 var bubble: PanelContainer
 var dialogue: Label
@@ -40,15 +46,11 @@ var moved := false
 var notice: PanelContainer
 var message: Label
 var notice_timer := 0.0
-var news_id := ""
-var news_button: Button
 var idea: LineEdit
 var customer: LineEdit
 var budget: LineEdit
 var model_rows := {}
 var active_candidate := 0
-var choice_drafts := {}
-var draft_budget := ""
 var last_detail := ""
 var shown_choices := false
 var restoring_layout := false
@@ -82,7 +84,7 @@ func _draw() -> void:
 	draw_texture_rect(sky,Rect2(Vector2((size.x-sky.get_width()*factor)/2,0),sky.get_size()*factor),false)
 
 func build_map_ui() -> void:
-	for i in 5:
+	for i in world.ROLES.size():
 		var tag := UI.button(self,"",open_staff.bind(i),false,10)
 		tag.custom_minimum_size.y = 30
 		tag.add_theme_font_size_override("font_size",15)
@@ -104,6 +106,9 @@ func build_map_ui() -> void:
 	var center := UI.button(toolbar,"",home)
 	UI.icon(center,"home")
 	center.tooltip_text = "사무실 전체 보기"
+	follow_button = UI.button(toolbar,"추적",toggle_follow,false,6)
+	follow_button.toggle_mode = true
+	follow_button.tooltip_text = "업무 중인 직원 따라가기"
 
 func build_bars() -> void:
 	var header := UI.panel(self,"16172eef",0,0)
@@ -121,7 +126,7 @@ func build_bars() -> void:
 	UI.label(row,"  /  ",19,"6c6892")
 	title = UI.label(row,"새 프로젝트",17,UI.INK,true)
 	stage = UI.label(row,"",15,UI.MINT)
-	mode_button = UI.button(row,"",open_connection)
+	mode_button = UI.button(row,"",choose_connection)
 	mode_button.add_theme_color_override("font_color",Color(UI.MINT))
 	UI.icon(UI.button(row,"프로젝트",open_history),"folder")
 	UI.icon(UI.button(row,"모델 설정",open_models),"sliders")
@@ -142,11 +147,7 @@ func build_bars() -> void:
 	prompt = UI.field(ask,"어떤 사업을 시작하고 싶나요?  예) 100만 원으로 가능한 창업")
 	prompt.add_theme_stylebox_override("normal",UI.style("24223f",8,"",6))
 	prompt.add_theme_font_size_override("font_size",18)
-	prompt.text_submitted.connect(func(_text): begin.call_deferred())
-	prompt.text_changed.connect(func(_value):
-		if not prompt.text.strip_edges(): clear_news())
-	news_button = UI.button(ask,"뉴스 추천",open_news)
-	news_button.tooltip_text = "최근 경제·산업 기사에서 아이디어 찾기"
+	prompt.text_submitted.connect(func(_text): begin())
 	start_button = UI.button(ask,"아이디어 탐색",begin,true,21)
 	UI.icon(start_button,"arrow")
 	start_button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -154,12 +155,14 @@ func build_bars() -> void:
 	var line := UI.row(run_bar,10)
 	var column := UI.col(line,7)
 	var track := UI.row(column,6)
-	for i in 5:
+	steps.resize(world.ROLES.size())
+	for i in [0,1,2,3,5,4]:
 		var part := UI.button(track,"",open_staff.bind(i),false,8)
 		part.custom_minimum_size.y = 36
+		part.add_theme_font_size_override("font_size",14)
 		part.size_flags_horizontal = SIZE_EXPAND_FILL
 		part.tooltip_text = world.NAMES[i]+" · "+world.JOBS[i]+" 결과 보기"
-		steps.append(part)
+		steps[i] = part
 	run_text = UI.label(column,"",14,UI.MUTED,true)
 	run_action = UI.button(line,"",run_clicked,true)
 	var footer := UI.panel(self,"16172ed9",8,0)
@@ -167,7 +170,11 @@ func build_bars() -> void:
 	footer.offset_top = -58
 	var bottom := UI.row(footer,14)
 	UI.icon(UI.button(bottom,"업무 기록",open_logs),"logs")
+	var desk := UI.button(bottom,"진행 · 근거",open_desk.bind("home"))
+	desk.tooltip_text = "현재 업무와 자료, 전달 내역 확인"
 	latest = UI.label(bottom,"",15,UI.MUTED,true)
+	dashboard = UI.button(bottom,"분석 보드",open_dashboard)
+	web = UI.button(bottom,"웹 데모",open_staff.bind(5),true)
 	report = UI.button(bottom,"사업계획서",open_report)
 	UI.icon(report,"doc")
 
@@ -227,7 +234,7 @@ func layout() -> void:
 	for bar in [entry,run_bar]:
 		bar.size = Vector2(minf(968,width-52),72)
 		bar.position = Vector2((width-bar.size.x)/2,size.y-148)
-	toolbar.position = Vector2(width-86,size.y-350)
+	toolbar.position = Vector2(width-86,size.y-410)
 	world.layout(Rect2(0,78,width,size.y-236))
 	position_sheet()
 	notice.size.x = minf(780,size.x-60)
@@ -237,12 +244,18 @@ func position_sheet() -> void:
 	if page.is_empty():
 		return
 	var side := page in ["staff","logs"]
-	var width := 460 if side else (870 if page in ["report","choices"] else 680)
+	var width := 460 if side else (920 if page=="choices" else 720)
 	var height := 520 if page=="connection" else 710
 	sheet.size = Vector2(minf(width,size.x-44),size.y-160 if side else minf(height,size.y-120))
 	sheet.position = Vector2(size.x-sheet.size.x-20,86) if side else (size-sheet.size)/2
 
 func open_sheet(key: String, heading: String) -> void:
+	var owner_control := get_viewport().gui_get_focus_owner()
+	if page.is_empty():
+		previous_focus = weakref(owner_control) if owner_control is LineEdit else null
+	if owner_control is LineEdit:
+		UI.commit(owner_control)
+		owner_control.release_focus()
 	dragging = false
 	page = key
 	chimes.play("open")
@@ -262,20 +275,21 @@ func open_sheet(key: String, heading: String) -> void:
 	stack.add_child(scroll)
 	content = UI.col(scroll,14)
 	sheet.show()
+	sheet.modulate.a = 0.55
+	create_tween().tween_property(sheet,"modulate:a",1.0,0.12)
 	layout()
 
-func remember_choice() -> void:
-	if page == "choices" and is_instance_valid(idea) and is_instance_valid(customer) and is_instance_valid(budget):
-		choice_drafts[active_candidate] = [idea.text, customer.text]
-		draft_budget = budget.text
-
 func close_sheet() -> void:
-	remember_choice()
 	page = ""
 	world.select(-1)
 	sheet.hide()
 	overlay.hide()
 	layout()
+	if previous_focus:
+		var field = previous_focus.get_ref()
+		if field and field.is_visible_in_tree() and field.editable:
+			field.grab_focus()
+		previous_focus = null
 
 func toast(text: String) -> void:
 	message.text = text.left(230)
@@ -284,114 +298,100 @@ func toast(text: String) -> void:
 	notice.size.y = 0
 
 func reset_map() -> void:
-	clear_news()
+	last_speech = ""
 	close_sheet()
 	world.clear()
 	shown_choices = false
 	active_candidate = 0
-	choice_drafts.clear()
-	draft_budget = ""
 	restoring_layout = false
 	notice.hide()
 
-func clear_news() -> void:
-	news_id = ""
-	news_button.text = "뉴스 추천"
-
-func take_news(item: Dictionary) -> void:
-	news_id = item.id
-	prompt.text = item.idea
-	news_button.text = "기사 변경"
-	close_sheet()
-	prompt.grab_focus()
-	prompt.caret_column = prompt.text.length()
-	toast("주제를 수정한 뒤 아이디어 탐색을 누르세요.")
-
-func open_news() -> void:
-	open_sheet("news","뉴스에서 아이디어 찾기")
-	if api.mode != 2:
-		UI.paragraph(content,"뉴스 추천은 통합 서버에서 이용할 수 있습니다.",UI.MUTED)
-		UI.button(content,"연결 설정",open_connection)
-		return
-	if news_id:
-		UI.button(content,"기사 연결 해제",func():
-			clear_news()
-			close_sheet())
-	var target := content
-	var msg := UI.paragraph(content,"최근 7일의 경제·산업 기사를 불러오는 중입니다.",UI.MUTED)
-	var data: Dictionary = await api.request("news")
-	if not is_instance_valid(target) or content != target or page != "news":
-		return
-	var articles: Array = data.get("items",[])
-	if articles.is_empty():
-		msg.text = "뉴스를 불러오지 못했어요. 다시 시도하거나 사업 주제를 직접 입력하세요."
-		UI.button(content,"다시 시도",open_news)
-		return
-	msg.text = "제목을 바탕으로 제안한 사업 가설입니다. 기사 원문에서 배경을 확인하세요."
-	for story in articles:
-		var card := UI.col(UI.panel(content),8)
-		UI.paragraph(card,story.publisher+"  ·  "+str(story.date).left(10),UI.MUTED,14)
-		UI.paragraph(card,story.title,UI.INK,17)
-		UI.paragraph(card,"추천  ·  "+story.idea,UI.MINT,16)
-		var actions := UI.row(card)
-		UI.button(actions,"이 주제로 시작",take_news.bind(story),true)
-		if str(story.url).begins_with("https://"):
-			UI.button(actions,"원문 열기",OS.shell_open.bind(story.url))
-
-func format_budget(_value: String) -> void:
-	var raw := budget.text.replace(",","").strip_edges()
-	if raw.is_empty():
-		budget.text = ""
-		return
-	for ch in raw:
-		if not "0123456789".contains(ch):
-			return
-	var digits := budget.text.left(budget.caret_column).replace(",","").length()
-	var out := ""
-	for i in raw.length():
-		if i and (raw.length()-i)%3 == 0:
-			out += ","
-		out += raw[i]
-	if out != budget.text:
-		budget.text = out
-		var pos := 0
-		while pos < out.length() and digits > 0:
-			if out[pos] != ",":
-				digits -= 1
-			pos += 1
-		budget.caret_column = pos
-
 func begin() -> void:
-	prompt.apply_ime()
-	var text := prompt.text.strip_edges()
+	if api.busy or not entry.visible or overlay.visible:
+		return
+	var text := UI.commit(prompt)
 	if text.is_empty():
 		prompt.grab_focus()
 		toast("궁금한 창업 주제나 질문을 입력하세요.")
 	elif not api.models:
+		api.load_models()
+		toast("모델 목록을 다시 확인하고 있어요.")
 		open_connection()
+	elif api.desktop_live and not selected_mode:
+		mode_picker(text)
 	else:
-		api.start(text,news_id)
+		api.start(text)
+
+func mode_picker(text: String) -> void:
+	open_sheet("connection","AI 실행 방식 선택")
+	UI.paragraph(content,Results.brief(text,100) if text else "새 프로젝트에 사용할 실행 방식을 선택하세요.",UI.MINT,19)
+	UI.button(content,"LIVE  ·  실제 AI로 조사하고 분석",select_mode.bind(true,text),true)
+	UI.paragraph(content,"입력 내용이 OpenAI와 Tavily로 전송됩니다. API 사용료가 발생하며 분석에 수 분이 걸릴 수 있어요.",UI.MUTED,15)
+	UI.button(content,"DEMO  ·  무료 예시로 체험",select_mode.bind(false,text))
+	UI.paragraph(content,"입력한 주제에 예시 수치와 준비된 웹 체험을 적용합니다. AI 호출은 0회입니다.",UI.MUTED,15)
+	UI.button(content,"서버 주소 설정",open_connection)
+
+func select_mode(live: bool, text: String) -> void:
+	if api.busy or not api.desktop_root:
+		return
+	var target: String = api.desktop_root + ("/live" if live else "")
+	close_sheet()
+	if api.base_url != target or api.models.is_empty():
+		await api.select_server(target)
+	if api.base_url != target or api.error or api.models.is_empty():
+		return
+	selected_mode = true
+	refresh()
+	if text and api.id.is_empty() and prompt.text.strip_edges() == text:
+		api.start(text)
+
+func choose_connection() -> void:
+	if api.desktop_live and api.id.is_empty():
+		mode_picker("")
+	else:
+		open_connection()
+
+func open_desk(section: String) -> void:
+	if api.id.is_empty():
+		toast("먼저 아이디어를 입력하세요.")
+		return
+	if api.mode != 2:
+		toast("연결 설정에서 백엔드 서버를 선택하세요.")
+		return
+	if not (api.base_url.begins_with("http://") or api.base_url.begins_with("https://")):
+		toast("서버 주소를 확인하세요.")
+		return
+	if OS.shell_open(api.base_url+"/projects/"+api.id.uri_encode()+"/desk#"+section) != OK:
+		toast("브라우저를 열 수 없습니다.")
 
 func run_clicked() -> void:
-	if api.review_required and api.base_url == "http://127.0.0.1:8000":
-		OS.shell_open(api.base_url+"/review/"+api.id.uri_encode())
-		return
 	if api.error:
-		api.poll()
+		if api.id.is_empty():
+			api.load_models()
+		else:
+			api.poll()
 	elif api.status == "awaiting_confirmation":
 		open_choices()
+	elif api.status == "awaiting_finance_approval":
+		open_finance_review()
+	elif api.status == "failed" and api.mode == 2:
+		open_retry()
 	elif api.status in ["completed","failed"]:
-		prompt.clear()
+		selected_mode = false
 		api.clear()
 		prompt.grab_focus()
 	else:
-		for index in 5:
+		for index in world.ROLES.size():
 			if task_for(index).get("status")=="running":
 				open_staff(index)
 				return
 		open_logs()
 
 func task_for(i: int) -> Dictionary:
+	if i == 5:
+		return api.development
+	if i == 4 and api.development.get("status")=="running":
+		return {"status":"queued","message":"개발 결과 대기"}
 	if i == 0 and not api.tasks.has("research"):
 		return api.tasks.get("discover",{})
 	return api.tasks.get(world.ROLES[i],{})
@@ -401,22 +401,35 @@ func refresh() -> void:
 		restoring_layout = true
 	world.sync_session(api.status,restoring_layout)
 	title.text = api.title if api.title else "새 프로젝트"
-	mode_button.text = ("●  서버 시연" if api.server_mode=="demo" else "●  실제 API") if api.mode==2 and api.server_mode else "●  "+MODES[api.mode]
+	mode_button.text = "●  "+(api.server_kind if api.mode == 2 and api.server_kind else MODES[api.mode])
+	if api.mode == 2 and api.server_kind == "DEMO":
+		mode_button.text = "●  DEMO · 무료 예시"
+	if api.desktop_live and api.id.is_empty() and not selected_mode:
+		mode_button.text = "실행 방식 선택"
+		start_button.text = "시작 방식 선택"
+	elif api.server_kind == "LIVE":
+		start_button.text = "AI 분석 시작"
+	else:
+		start_button.text = "예시 체험"
 	stage.text = STATES.get(api.status,"") if api.id else ""
 	entry.visible = api.id.is_empty()
-	start_button.disabled = api.busy
+	start_button.disabled = api.busy or (api.models.is_empty() and not api.error)
 	run_bar.visible = not entry.visible
+	dashboard.visible = api.results.has("research")
 	report.disabled = not api.results.has("report")
+	web.visible = api.mode == 2 and api.status == "completed"
 	latest.text = "직원을 클릭해 말을 걸거나 담당 업무를 확인해 보세요."
 	if api.logs:
 		latest.text = api.logs.back().message
+	if api.current_query:
+		latest.text = "Tavily 검색 중 · "+api.current_query
 	if api.results.has("report"):
 		report.add_theme_color_override("font_color",Color(UI.MINT))
 	else:
 		report.remove_theme_color_override("font_color")
 	var action := "업무 기록"
 	var summary: String = STATES.get(api.status,"")
-	for i in 5:
+	for i in world.ROLES.size():
 		var task := task_for(i)
 		var state: String = task.get("status","idle")
 		world.people[i].set_work(state,restoring_layout)
@@ -424,7 +437,7 @@ func refresh() -> void:
 		if state == "running":
 			action = "담당 직원"
 		if state == "running" or state == "failed":
-			summary = task.message if state=="running" else world.JOBS[i]+"  ·  "+(task.error if task.get("error") else task.message)
+			summary = task.get("label",task.get("message","진행 중")) if state=="running" else world.JOBS[i]+" · 문제 확인 필요"
 	if api.status=="discovering":
 		steps[0].text = "●  아이디어 탐색"
 	if not api.restoring:
@@ -432,23 +445,29 @@ func refresh() -> void:
 	if api.status == "awaiting_confirmation":
 		action = "아이디어 확인"
 		summary = "아이디어를 선택하고 분석을 시작하세요."
+	elif api.status == "awaiting_finance_approval":
+		action = "재무안 검토·승인"
+		summary = "재무 대안 비교 후 확정해 주세요."
 	elif api.status in ["completed","failed"]:
 		action = "새 프로젝트"
+	if api.status == "failed" and api.mode == 2:
+		action = "원인 확인 · 재시도"
+	if page == "retry" and api.status != "failed":
+		close_sheet()
+	if page == "finance_review" and api.status != "awaiting_finance_approval":
+		close_sheet()
 	if api.status == "completed":
-		summary = "사업계획서가 완성됐어요."
+		summary = "웹 데모와 사업계획서를 확인하세요." if api.development.get("status") == "completed" else "사업계획서를 확인하세요."
 	if api.error:
 		latest.text = api.error
 		action = "다시 연결"
-	if api.review_required:
-		action = "재무 검토"
-		summary = "브라우저에서 계획을 승인하면 마케팅과 보고서가 이어집니다."
 	run_action.text = action
 	run_action.disabled = api.busy
-	run_text.text = "%s   %d%%   ·   %s" % [summary,api.progress,api.updated]
+	run_text.text = "%s   %d%%   ·   %s" % [api.server_kind+"  ·  "+summary,api.progress,api.updated]
 	if api.status == "awaiting_confirmation" and not shown_choices and api.results.has("discover") and not page and not api.syncing:
 		open_choices()
 	if page in ["staff","logs"] and not (page=="staff" and staff_life):
-		var signature := str([api.tasks,api.logs.size(),api.usage,api.results.keys()])
+		var signature := str([api.development,api.tasks,api.logs.size(),api.usage,api.results.keys()])
 		if last_detail != signature:
 			last_detail = signature
 			var offset := scroll.scroll_vertical
@@ -460,6 +479,7 @@ func refresh() -> void:
 			scroll.set_deferred("scroll_vertical",offset)
 
 func _process(delta: float) -> void:
+	track_work(delta)
 	notice_timer -= delta
 	if notice_timer <= 0:
 		notice.hide()
@@ -467,7 +487,7 @@ func _process(delta: float) -> void:
 	for person in world.people:
 		var feet: Vector2 = world.to_global(person.position)
 		reserved.append(Rect2(feet-Vector2(15,45)*world.scale,Vector2(30,43)*world.scale))
-	for i in 5:
+	for i in world.ROLES.size():
 		var person = world.people[i]
 		var tag: Button = tags[i]
 		var status: String = STATES.get(person.status,"대기")
@@ -539,7 +559,44 @@ func place_label(control: Control, target: Vector2, obstacles: Array[Rect2]) -> 
 	if control.visible:
 		obstacles.append(box)
 
+func toggle_follow() -> void:
+	if not follow_button.button_pressed:
+		home()
+
+func track_work(delta: float) -> void:
+	if dragging or page:
+		return
+	if world.is_gathered() and follow_button.button_pressed:
+		world.zoom = lerpf(world.zoom,1.0,1.0-exp(-delta*4.0))
+		world.pan = world.pan.lerp(Vector2.ZERO,1.0-exp(-delta*4.0))
+		world.layout(world.area)
+		zoom_label.text = "%d%%" % roundi(world.zoom*100)
+		return
+	var index := -1
+	for i in world.people.size():
+		if world.people[i].status == "running":
+			index = i
+			break
+	if index >= 0 and not world.phase and world.speaker < 0:
+		var line: String = ["아이디어와 시장 근거를 대조하고 있어요.","경쟁사와 위험 요인을 검토하고 있어요.","비용과 손익분기를 계산하고 있어요.","승인 예산에 맞춰 채널을 고르고 있어요.","부서별 결과를 취합하고 있어요.",api.development.get("label","웹 화면을 만들고 있어요.")][index]
+		if api.current_query:
+			line = "검색 중 · " + Results.brief(api.current_query,24)
+		if line != last_speech:
+			last_speech = line
+			world.say(index,line,3.8)
+	if not follow_button.button_pressed:
+		return
+	var factor := 1.0 - exp(-delta*4.0)
+	world.zoom = lerpf(world.zoom,1.62 if index >= 0 else 1.0,factor)
+	var dest := Vector2.ZERO
+	if index >= 0:
+		dest = (Vector2(0,165) - world.people[index].position) * world.scale
+	world.pan = world.pan.lerp(dest,factor)
+	world.layout(world.area)
+	zoom_label.text = "%d%%" % roundi(world.zoom*100)
+
 func zoom_by(factor: float) -> void:
+	follow_button.button_pressed = false
 	world.magnify(factor,world.area.get_center())
 	zoom_label.text = "%d%%" % roundi(world.zoom*100)
 
@@ -547,13 +604,18 @@ func home() -> void:
 	zoom_by(0.1)
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var focused := get_viewport().gui_get_focus_owner()
-		if focused is LineEdit and not focused.get_global_rect().has_point(event.position):
-			focused.apply_ime()
+	var active := get_viewport().gui_get_focus_owner()
+	if active is LineEdit and active.has_ime_text() and event is InputEventKey and event.pressed:
+		if event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_ESCAPE]:
+			if event.keycode == KEY_ESCAPE:
+				active.cancel_ime()
+			else:
+				active.apply_ime()
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action_pressed("ui_cancel"):
 		close_sheet()
-		get_viewport().gui_release_focus()
+		
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		if dragging and not moved and event.position.distance_to(pressed_at) < 6:
 			pick_at(event.position)
@@ -562,6 +624,7 @@ func _input(event: InputEvent) -> void:
 		if event.position.distance_to(pressed_at) > 5:
 			moved = true
 		if moved:
+			follow_button.button_pressed = false
 			world.pan += event.relative
 			world.layout(world.area)
 
@@ -572,8 +635,9 @@ func _gui_input(event: InputEvent) -> void:
 				pressed_at = event.position
 				dragging = true
 				moved = false
-				get_viewport().gui_release_focus()
+				
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				follow_button.button_pressed = false
 				world.magnify(1.2 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1/1.2,event.position)
 				zoom_label.text = "%d%%" % roundi(world.zoom*100)
 
@@ -610,13 +674,19 @@ func open_connection() -> void:
 		if modes.selected == 2 and not (address.begins_with("http://") or address.begins_with("https://")):
 			toast("http:// 또는 https://로 시작하는 서버 주소를 입력하세요.")
 			return
+		selected_mode = false
 		api.configure(modes.selected,address),true)
 
 func open_history() -> void:
-	open_sheet("history","프로젝트")
+	open_sheet("history","프로젝트 · "+api.server_kind)
+	if api.desktop_live:
+		UI.button(content,"실행 방식 전환 · 다른 프로젝트 목록",mode_picker.bind(""))
 	var target := content
+	if api.mode == 2:
+		UI.button(content,"이전 프로젝트 손익 비교 ↗",func(): OS.shell_open(api.base_url+"/"))
 	UI.button(content,"＋  새 프로젝트",func():
-		prompt.clear()
+		prompt.text = ""
+		selected_mode = false
 		api.clear()
 		prompt.grab_focus(),true)
 	var data: Dictionary = await api.request("list")
@@ -632,7 +702,17 @@ func open_history() -> void:
 		UI.paragraph(card,item.selected_idea if item.selected_idea else "아이디어 탐색",UI.INK,18)
 		var row := UI.row(card)
 		UI.label(row,item.created_at+"  ·  "+STATES.get(item.status,""),14,UI.MUTED,true)
+		if item.get("prompt",""):
+			UI.paragraph(card,"원래 질문 · "+Results.brief(item.prompt,120),UI.MUTED,14)
+			UI.button(row,"원문으로 새로 시작",reuse_prompt.bind(item.prompt))
 		UI.button(row,"열기",api.restore.bind(item))
+
+func reuse_prompt(text: String) -> void:
+	api.clear()
+	selected_mode = false
+	prompt.text = text
+	prompt.grab_focus()
+	prompt.caret_column = text.length()
 
 func open_models() -> void:
 	open_sheet("models","직원별 모델 설정")
@@ -667,7 +747,7 @@ func model_controls(parent: Node) -> void:
 		model_rows[key] = [pick,effort]
 		pick.item_selected.connect(load_efforts.bind(effort,null))
 		load_efforts(pick.selected,effort,api.models[key].reasoning_effort)
-	UI.label(parent,"통합 보고   ·   모델 없이 저장된 결과를 조합합니다.",14,UI.MUTED)
+	UI.label(parent,"개발 · 로컬 웹 제작     /     보고 · 저장된 결과 통합",14,UI.MUTED)
 
 func load_efforts(index: int, pick: OptionButton, current: Variant) -> void:
 	pick.clear()
@@ -692,12 +772,14 @@ func open_choices() -> void:
 	shown_choices = true
 	var data: Dictionary = api.results.discover.data
 	open_sheet("choices","아이디어 확인")
+	if api.mode == 2:
+		UI.button(content,"후보별 장단점과 검색 근거 비교 ↗",open_desk.bind("discover"))
+	UI.paragraph(content,"후보를 고르고 아래 주제·대상·예산을 수정하세요. 확정하면 시장조사를 시작합니다.",UI.MINT,15)
 	if data.candidates.is_empty():
 		UI.paragraph(content,"후보가 없습니다. 새 질문으로 시작하세요.")
 		UI.button(content,"새 프로젝트",api.clear)
 		return
 	var cards := UI.row(content)
-	var heading: Label
 	for i in data.candidates.size():
 		var item: Dictionary = data.candidates[i]
 		var selected_card: bool = i == active_candidate
@@ -705,63 +787,45 @@ func open_choices() -> void:
 		if selected_card:
 			backdrop.add_theme_stylebox_override("panel",UI.style("20394a",14,UI.MINT,14))
 		var card := UI.col(backdrop,9)
-		var heading_label := UI.paragraph(card,item.title,UI.MINT,18)
-		if selected_card:
-			heading = heading_label
-		if item.target_customer:
-			UI.paragraph(card,item.target_customer,UI.INK,15)
-		UI.paragraph(card,item.problem,UI.MUTED,15)
-		UI.paragraph(card,item.reason,UI.MUTED,15)
-		if item.source_ids:
-			UI.paragraph(card,"근거  "+" · ".join(item.source_ids),UI.MUTED,14)
+		UI.paragraph(card,Results.brief(item.title,34),UI.MINT,17)
+		UI.paragraph(card,Results.brief(item.target_customer,32),UI.INK,15)
+		
+		UI.paragraph(card,Results.brief(item.reason,44),UI.MUTED,14)
+		UI.paragraph(card,"근거  "+" · ".join(item.source_ids.slice(0,4)) if item.source_ids else "검증 전 가설",UI.MUTED,14)
 		if data.candidates.size() > 1:
 			UI.button(card,"선택됨" if active_candidate==i else "선택",choose.bind(i),active_candidate==i)
 	UI.label(content,"사업 주제",16)
 	idea = UI.field(content,"주제를 입력하세요.")
 	var row := UI.row(content)
 	customer = UI.field(row,"대상 고객 (선택)")
-	budget = UI.field(row,"초기 예산 (원, 선택)")
-	var chosen: Dictionary = data.candidates[active_candidate]
-	var draft: Array = choice_drafts.get(active_candidate, [chosen.title, chosen.target_customer])
+	budget = UI.numeric(row,"초기 예산 (선택)","원")
 	idea.max_length = 300
 	customer.max_length = 300
-	idea.text = draft[0]
-	customer.text = draft[1]
-	budget.text_changed.connect(format_budget)
-	budget.text = draft_budget
-	format_budget(budget.text)
-	heading.text = idea.text
-	idea.text_changed.connect(func(value):
-		heading.text = value if value else "주제를 입력하세요.")
-	budget.text_submitted.connect(func(_value): confirm.call_deferred())
-	idea.tooltip_text = "보고서에 사용할 사업 주제 (최대 300자)"
-	customer.tooltip_text = "대상 고객은 비워 둘 수 있습니다."
-	budget.tooltip_text = "초기 자금은 원 단위로 입력하세요. 미정이면 비워 두세요."
-	UI.label(content,"직원 모델과 추론 강도",16,UI.MINT)
-	model_controls(content)
-	for limit in data.limitations:
-		UI.paragraph(content,limit,UI.MUTED,14)
-	Results.sources(content,data.sources)
+	var chosen: Dictionary = data.candidates[active_candidate]
+	idea.text = chosen.title
+	customer.text = chosen.target_customer
+	model_rows.clear()
+	UI.label(content,"직원별 모델은 상단 모델 설정에서 변경할 수 있어요.",14,UI.MUTED)
 	var action := UI.button(scroll.get_parent(),"확정하고 분석 시작  →",confirm,true)
 	action.disabled = api.busy
 
 func choose(index: int) -> void:
 	store_models()
-	remember_choice()
+	var previous := budget.text
 	active_candidate = index
 	open_choices()
+	budget.text = previous
 
 func confirm() -> void:
-	idea.apply_ime()
-	customer.apply_ime()
-	budget.apply_ime()
-	var value := budget.text.replace(",","").strip_edges()
+	if api.busy or api.syncing:
+		return
+	UI.commit(idea)
+	UI.commit(customer)
+	var value := UI.number(budget)
 	if not idea.text.strip_edges():
-		idea.grab_focus()
 		toast("사업 주제를 입력하세요.")
 		return
-	if value and (not value.is_valid_int() or value.begins_with("+") or value.begins_with("-") or value.to_int() > 9007199254740991 or value.length()>18):
-		budget.grab_focus()
+	if value == "invalid":
 		toast("예산은 0 이상의 원 단위 정수로 입력하세요.")
 		return
 	store_models()
@@ -797,46 +861,58 @@ func fill_staff() -> void:
 		content.add_child(life_panel)
 		life_panel.setup(world,selected)
 		return
+	if selected == 5:
+		developer_panel(content)
+		return
 	var key: String = world.ROLES[selected]
+	if selected==0 and not api.tasks.has("research"):
+		key="discover"
 	var task := task_for(selected)
 	var state: String = task.get("status","idle")
-	var box := UI.col(UI.panel(content),9)
-	UI.paragraph(box,STATES.get(state,"대기")+"   "+task.get("message",""),UI.BAD if state=="failed" else world.COLORS[selected])
-	if task.get("error") and task.error != task.message:
-		UI.paragraph(box,task.error,UI.BAD)
-	var model = task.get("model_id")
-	if not model and not task:
-		model = api.models.get(key,{}).get("model_id")
-	UI.paragraph(box,"모델   "+("없음" if key=="report" else (model if model else "미실행")))
-	if key != "report":
-		var recorded := false
-		for item in api.usage.get("usage",[]):
-			if item.role == key:
-				if item.model_id and item.model_id != model:
-					UI.paragraph(box,item.model_id,UI.MUTED,14)
-				Results.counts(box,item)
-				recorded = true
-		if not recorded:
-			Results.counts(box,{})
+	var line := UI.row(content)
+	UI.label(line,STATES.get(state,"대기"),16,world.COLORS[selected],true)
+	UI.label(line,api.server_kind,14,UI.MUTED)
 	if api.results.has(key):
-		UI.label(content,"업무 결과",18,world.COLORS[selected])
-		if key == "finance" and api.base_url == "http://127.0.0.1:8000":
-			UI.button(content,"손익계산서 · 비용 근거 열기",OS.shell_open.bind(api.base_url+"/review/"+api.id.uri_encode()))
 		Results.show_result(content,key,api.results[key],api.results.get("research",{}).get("data",{}))
-	elif not task:
-		UI.paragraph(content,["아이디어를 찾고 고객과 경쟁사를 조사합니다.","고객 가치와 수익 구조를 분석합니다.",
-			"비용과 매출, 손익분기점을 계산합니다.","고객에게 도달할 채널과 예산을 설계합니다.",
-			"네 부서의 결과를 사업계획서로 정리합니다."][selected],UI.MUTED)
-	var received := []
-	for item in api.logs:
-		if item.event_type == "handoff" and item.task_key == key and api.results.has(item.source_task_key):
-			var source: String = item.source_task_key
-			if source in received:
-				continue
-			received.append(source)
-			UI.paragraph(content,"받은 자료  ·  "+item.message,UI.MINT)
-			UI.paragraph(content,api.results[source].summary)
-			Results.sources(content,api.results[source].data.get("sources",[]))
+		if key=="strategy" and api.assessment!=null:
+			Results.metric(content,"사업성 · AI 평가",str(int(api.assessment))+" / 100",UI.MINT)
+		if key=="finance" and api.status=="awaiting_finance_approval":
+			UI.button(content,"재무안 비교 · 승인",open_finance_review,true)
+		if key=="discover" and api.status=="awaiting_confirmation":
+			UI.button(content,"사업 방향 선택",open_choices,true)
+		if key == "marketing" and api.status == "completed" and api.mode == 2:
+			UI.button(content,"쇼츠 제작 · 성과 ↗",open_desk.bind("shorts"),true)
+		if key=="report":
+			UI.button(content,"사업계획서 열기",open_report,true)
+	else:
+		UI.paragraph(content,["고객 문제와 경쟁사를 조사해요.","사업 모델과 위험을 검토해요.","적자 조건과 초기 비용을 계산해요.","승인한 예산 안에서 채널을 골라요.","모든 결과를 사업계획서로 모아요."][selected],UI.INK)
+		if state=="failed":
+			UI.paragraph(content,Results.brief(task.get("error",""),64),UI.BAD)
+			UI.button(content,"오류 확인 · 재시도",open_retry,true)
+	if api.mode==2 and api.id:
+		var actions := UI.row(content,8)
+		UI.button(actions,"상세 분석 ↗",open_desk.bind(key),true)
+		UI.button(actions,"원문 출처 ↗",open_desk.bind("sources"))
+		UI.label(content,"수요와 가격은 실제 계약 전 확인하세요.",14,UI.MUTED)
+
+func open_retry() -> void:
+	open_sheet("retry","중단된 업무")
+	for task in api.tasks.values():
+		if task.status == "failed":
+			var index: int = world.ROLES.find(task.task_key)
+			UI.paragraph(content,world.JOBS[maxi(0,index)],UI.MINT,19)
+			UI.paragraph(content,str(task.get("error","중단됨")),UI.BAD)
+	UI.paragraph(content,"완료된 업무는 저장돼 있습니다. LIVE 재시도에는 API 사용료가 발생할 수 있습니다.",UI.MUTED,15)
+	UI.button(content,"중단된 단계부터 재시도",retry_task,true)
+	UI.button(content,"진행 기록 보기 ↗",open_desk.bind("home"))
+
+func retry_task() -> void:
+	if api.status != "failed" or api.busy or api.syncing:
+		return
+	var token: int = api.generation
+	await api.submit("retry",{})
+	if token == api.generation and page == "retry" and not api.error:
+		close_sheet()
 
 func open_logs() -> void:
 	open_sheet("logs","업무 기록")
@@ -844,6 +920,8 @@ func open_logs() -> void:
 	fill_logs()
 
 func fill_logs() -> void:
+	if api.mode == 2 and api.id:
+		UI.button(content,"담당자별 진행 상황 · 검색 기록 ↗",open_desk.bind("home"),true)
 	if not api.logs:
 		UI.label(content,"기록된 업무가 없습니다.",16,UI.MUTED)
 	for log in api.logs:
@@ -852,9 +930,96 @@ func fill_logs() -> void:
 		var text := UI.paragraph(row,log.message,UI.BAD if log.event_type=="task_failed" else UI.INK)
 		text.size_flags_horizontal = SIZE_EXPAND_FILL
 
+func open_finance_review() -> void:
+	if not api.results.has("finance"):
+		toast("재무 결과를 기다리는 중입니다.")
+		return
+	var flow: Dictionary = api.finance_flow
+	if flow.is_empty():
+		return
+	open_sheet("finance_review","재무 대안 비교 · 승인")
+	UI.button(content,"가정 확인 · 금액 수정 · 시나리오 비교 ↗",open_desk.bind("finance"),true)
+	UI.paragraph(content,"아래는 기존 제안입니다. 직접 수정한 금액은 브라우저에서 승인하세요.",UI.MUTED,14)
+	var cards := UI.row(content)
+	for choice in ["before","final"]:
+		var card := UI.col(UI.panel(cards,UI.CARD,14),10)
+		var option: Dictionary = flow.review[choice]
+		var base: Dictionary = option.rows[2]
+		var heading := "검토 전" if choice=="before" else "검토 후"
+		UI.label(card,heading,16,UI.MINT)
+		UI.paragraph(card,Results.brief(option.option.name,17),UI.INK,17)
+		Results.metric(card,"초기 자금",UI.money(option.option.startup))
+		Results.metric(card,"단가",UI.money(option.option.price))
+		Results.metric(card,"월 고객",UI.quantity(option.option.customers,"명"))
+		Results.metric(card,"월 매출",UI.money(base.revenue_krw))
+		Results.metric(card,"월 비용",UI.money(base.cost_krw))
+		Results.signed_money(card,"월 손익",base.profit_krw)
+		Results.metric(card,"분기점",UI.quantity(base.break_even_customers,"명") if base.break_even_customers!=null else "도달 불가")
+		Results.signed_money(card,"수요 30%",option.rows[0].profit_krw)
+		if option.get("gap")==null or option.get("gap",0)>0:
+			UI.label(card,"초기 자금 확인 필요" if option.get("gap")==null else UI.money(option.gap)+" 부족",14,UI.BAD)
+		if not base.cost_krw or not option.option.unit:
+			UI.label(card,"0원 항목 · 원가 확인 필요",14,"ffcc72")
+		UI.paragraph(card,Results.brief(option.option.basis,35),UI.MUTED,14)
+		UI.button(card,heading+" 승인",approve_finance.bind(choice,int(flow.approval_version)),choice=="final")
+	if flow.get("approved") != null:
+		UI.paragraph(content,"마케팅 재생성은 브라우저에서 재승인하세요.",UI.MUTED,14)
+		UI.button(content,"기존 승인안 유지",approve_finance.bind("keep",int(flow.approval_version)))
+
+func approve_finance(choice: String, version: int) -> void:
+	if api.busy:
+		return
+	await api.approve_finance(choice,version)
+	if not api.error and page == "finance_review":
+		close_sheet()
+
+func open_actuals() -> void:
+	open_sheet("actuals","월 실적 입력")
+	var fields: Dictionary = {}
+	for item in [["month","월 (YYYY-MM)"],["customers","유료 고객 수"],["sales","실제 매출 (원)"],["fixed","실제 고정비 (원)"],["variable","실제 총 변동비 (원)"],["note","메모 (선택)"]]:
+		UI.label(content,item[1],15)
+		fields[item[0]] = UI.field(content,item[1]) if item[0] in ["month","note"] else UI.numeric(content,"0","명" if item[0]=="customers" else "원")
+	UI.button(content,"실적 저장 · 재검토",send_actuals.bind(fields),true)
+
+func send_actuals(fields: Dictionary) -> void:
+	if api.busy:
+		return
+	var payload: Dictionary = {"month":UI.commit(fields.month),"note":UI.commit(fields.note)}
+	for key in ["customers","sales","fixed","variable"]:
+		var value := UI.number(fields[key])
+		if value in ["","invalid"]:
+			toast("실적에는 0 이상의 정수를 입력하세요.")
+			return
+		payload[key] = value.to_int()
+	await api.submit_actual(payload)
+	if not api.error and page == "actuals":
+		close_sheet()
+
+func open_dashboard() -> void:
+	open_sheet("dashboard","분석 보드")
+	var tabs := TabContainer.new()
+	tabs.custom_minimum_size.y = 475
+	tabs.size_flags_horizontal = SIZE_EXPAND_FILL
+	content.add_child(tabs)
+	var board := preload("res://Panels/Dashboard.gd").new()
+	board.build(tabs,api)
+	if api.mode == 2:
+		var row := UI.row(content)
+		UI.button(row,"근거 자료실 ↗",open_desk.bind("sources"))
+		if api.status == "completed":
+			UI.button(row,"쇼츠 스튜디오 ↗",open_desk.bind("shorts"),true)
+			UI.button(row,"웹 데모",open_staff.bind(5))
+
 func open_report() -> void:
 	var result: Dictionary = api.results.report
-	open_sheet("report",result.data.title)
+	open_sheet("report","사업계획서 요약")
+	UI.paragraph(content,Results.brief(result.data.title,48),UI.MINT,20)
+	if api.mode == 2:
+		UI.button(content,"사업계획서 · 근거 확인 / PDF 저장 ↗",open_desk.bind("report"),true)
+		var links := UI.row(content)
+		UI.button(links,"분석 보드",open_dashboard)
+		UI.button(links,"90일 실행 목록 ↗",open_desk.bind("tasks"))
+		UI.button(links,"쇼츠 스튜디오 ↗",open_desk.bind("shorts"))
 	if api.results.has("finance"):
 		var finance: Dictionary = api.results.finance.data
 		var metrics := UI.row(content,12)
@@ -864,13 +1029,99 @@ func open_report() -> void:
 			UI.label(card,metric[0],14,UI.MUTED)
 			var color: String = UI.BAD if value!=null and value<0 else metric[2]
 			UI.paragraph(card,UI.money(value),color,21)
-	if api.base_url == "http://127.0.0.1:8000":
-		UI.button(content,"손익계산서 포함 HTML 보고서 열기",OS.shell_open.bind(api.base_url+"/#"+api.id.uri_encode()))
+	if api.mode == 2 and api.status == "completed" and not api.finance_flow.is_empty():
+		UI.button(content,"월 실적 입력 · 재검토",open_actuals,true)
 	Results.show_result(content,"report",result,api.results.research.data)
-	UI.label(content,"전체 사용량",18,UI.MINT)
-	Results.counts(content,api.usage.get("total",{}))
-	for item in api.usage.get("usage",[]):
-		var index: int = world.ROLES.find(item.role)
-		var department: String = world.JOBS[index] if index>=0 else item.role
-		UI.paragraph(content,department+"  ·  "+str(item.model_id))
-		Results.counts(content,item)
+	if api.mode == 2:
+		UI.button(content,"개발 부서 · 웹 데모",open_staff.bind(5))
+	else:
+		for section in result.data.sections:
+			UI.paragraph(content,Results.brief(section.body,80),UI.MUTED,15)
+func prototype_link(route: String) -> void:
+	if api.status!="completed" or api.mode!=2 or not (api.base_url.begins_with("https://") or api.base_url.begins_with("http://")):
+		toast("서버 연결과 프로젝트 완료 상태를 확인하세요.")
+		return
+	if OS.shell_open(api.base_url+"/projects/"+api.id.uri_encode()+"/"+route)!=OK:
+		toast("브라우저를 열지 못했습니다.")
+
+func developer_panel(parent: Node) -> void:
+	if api.mode != 2:
+		UI.paragraph(parent,"서버 연결에서 프로젝트를 진행하면 웹 데모를 만들 수 있어요.",UI.MUTED)
+		UI.button(parent,"연결 설정",open_connection)
+		return
+	if api.status != "completed":
+		UI.paragraph(parent,Results.brief(api.title,40),UI.MINT,18)
+		UI.paragraph(parent,api.development.get("label","마케팅 완료 후 시작해요."))
+		var progress := ProgressBar.new()
+		progress.value = int(api.development.get("step",0))*10
+		parent.add_child(progress)
+		UI.paragraph(parent,"핵심 기능과 승인 가격으로 웹 데모를 제작하고 브라우저에서 확인해요.",UI.MUTED,15)
+		return
+	var root := UI.col(parent,10)
+	UI.label(root,"웹 데모를 불러오는 중…",15,UI.MUTED)
+	var pid: String = api.id
+	var data: Dictionary = await api.request("development")
+	if not is_instance_valid(root) or not root.is_inside_tree() or pid!=api.id:
+		return
+	UI.empty(root)
+	if data.has("fault"):
+		UI.paragraph(root,Results.brief(data.fault,90),UI.BAD)
+		UI.button(root,"다시 연결",open_staff.bind(5))
+		return
+	UI.paragraph(root,Results.brief(data.name,38),UI.MINT,18)
+	Results.metric(root,"웹 데모  v%d" % int(data.version),"브라우저 검수 완료" if data.verified else "검수 필요")
+	var screen := TextureRect.new()
+	screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	screen.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	screen.custom_minimum_size.y = 183
+	if data.preview:
+		root.add_child(screen)
+		load_preview(screen,pid)
+	UI.paragraph(root," · ".join(data.scope),UI.INK,15)
+	UI.label(root,"체험용 · 실제 거래와 외부 전송 없음",14,UI.MUTED)
+	var actions := UI.row(root,8)
+	UI.button(actions,"웹사이트 실행 ↗",prototype_link.bind("prototype"),true)
+	UI.button(actions,"소스 ZIP ↓",prototype_link.bind("development/source"))
+	var field := UI.field(root,"예: 다크 모드로 변경해 줘")
+	UI.paragraph(root,"밝게 / 다크 모드 / 모바일 / 넓게 / 가격 동기화 / 목록 검색 추가·삭제",UI.MUTED,13)
+	var revise := Button.new()
+	revise.text = "수정 요청"
+	UI.decorate(revise)
+	root.add_child(revise)
+	revise.pressed.connect(func():
+		if field.text.strip_edges().is_empty():
+			toast("변경할 내용을 입력하세요.")
+			return
+		revise.disabled = true
+		revise.text = "새 버전 검수 중…"
+		world.people[5].set_work("running")
+		var answer: Dictionary = await api.request("development/revise",{"request":field.text,"version":int(data.version)})
+		if api.id!=pid:
+			return
+		world.people[5].set_work("completed")
+		if not is_instance_valid(root) or not root.is_inside_tree():
+			return
+		if answer.has("fault"):
+			toast(str(answer.fault))
+			revise.disabled = false
+			revise.text = "다시 요청"
+		else:
+			toast("웹 데모 v%d 준비 완료" % int(answer.version))
+			open_staff(5))
+	for entry in data.history.slice(0,3):
+		UI.button(root,"v%d · " % int(entry.version)+Results.brief(entry.request,19)+" ↗",prototype_link.bind("prototype?version="+str(int(entry.version))))
+
+func load_preview(screen: TextureRect, pid: String) -> void:
+	var http := HTTPRequest.new()
+	add_child(http)
+	http.timeout = 12
+	if http.request(api.base_url+"/projects/"+pid.uri_encode()+"/development/preview")!=OK:
+		http.queue_free()
+		return
+	var response: Array = await http.request_completed
+	http.queue_free()
+	if is_instance_valid(screen) and response[1]==200:
+		var picture := Image.new()
+		if picture.load_png_from_buffer(response[3])==OK:
+			screen.texture = ImageTexture.create_from_image(picture)
+

@@ -21,7 +21,7 @@ def make(prev):
             group(f"월 배정 {m.monthly_budget_krw}원 / 한도 {f.limit}원",[f"{x.name} {x.budget_krw}원 · {x.plan}" for x in m.channels]),
             group("캠페인",[x.title+" · "+x.content for x in m.campaigns]),group("광고 문안",m.ad_copy),
             group("KPI 목표 (실적 아님)",[f"{x.name} · {x.target} · {x.measurement}" for x in m.kpis])],
-        "위험 및 한계":[group("위험과 대응",[x.risk+" → "+x.mitigation for x in s.risks]),group("검증 한계",limits)],
+        "위험 및 한계":[group("위험과 대응",[x.risk+" "+refs(x)+" → "+x.mitigation for x in s.risks]),group("검증 한계",limits)],
         "출처":[group("정식 조사 자료",[f"[{x.source_id}] {x.title} · {x.retrieved_at}\n  {x.url}\n  {x.evidence}" for x in r.sources])]
     }
     return [{"heading":k,"body":"\n\n".join(v)} for k,v in blocks.items()],limits

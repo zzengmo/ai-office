@@ -34,9 +34,9 @@ def generate(ctx, prompt, schema, payload, callbacks=None, model=None):
         options = {}
         if ctx.get("reasoning_effort") is not None:
             options["reasoning_effort"] = ctx["reasoning_effort"]
-        model = ChatOpenAI(model=ctx["model_id"], timeout=60, max_retries=0, **options)
+        model = ChatOpenAI(model=ctx["model_id"], timeout=120, max_retries=0, **options)
     agent = create_agent(model=model, system_prompt=prompt,
-                         response_format=ToolStrategy(schema, handle_errors=False))
+                         response_format=ToolStrategy(schema, handle_errors=True))
     result = agent.invoke(
         {"messages": [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]},
         config={"callbacks": callbacks, "recursion_limit": 6,

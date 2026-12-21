@@ -1,14 +1,14 @@
 extends RefCounted
 
-const PERSONALITY := ["호기심 많은 탐구형","차분한 계획형","꼼꼼한 집중형","활기찬 사교형","세심한 조율형"]
-const SOCIAL := [0.80,0.45,0.20,0.95,0.60]
-const FOCUS := [0.75,0.90,0.95,0.60,0.85]
-const CURIOUS := [0.90,0.65,0.40,0.85,0.70]
-var fatigue := [35.0,60.0,20.0,70.0,45.0]
-var company := [58.0,39.0,27.0,65.0,51.0]
-var interest := [50.0,42.0,55.0,37.0,48.0]
-var desk_time := [0.0,0.0,0.0,0.0,0.0]
-var rest_requested := [false,false,false,false,false]
+const PERSONALITY := ["호기심 많은 탐구형","차분한 계획형","꼼꼼한 집중형","활기찬 사교형","세심한 조율형","실험을 좋아하는 제작형"]
+const SOCIAL := [0.80,0.45,0.20,0.95,0.60,0.52]
+const FOCUS := [0.75,0.90,0.95,0.60,0.85,0.94]
+const CURIOUS := [0.90,0.65,0.40,0.85,0.70,0.91]
+var fatigue := [35.0,60.0,20.0,70.0,45.0,23.0]
+var company := [58.0,39.0,27.0,65.0,51.0,43.0]
+var interest := [50.0,42.0,55.0,37.0,48.0,69.0]
+var desk_time := [0.0,0.0,0.0,0.0,0.0,0.0]
+var rest_requested := [false,false,false,false,false,false]
 var last := {}
 var last_partner := {}
 

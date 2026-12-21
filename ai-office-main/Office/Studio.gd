@@ -4,10 +4,10 @@ const Routes = preload("res://Handoff/Routes.gd")
 const Lines = preload("res://Dialogue/Lines.gd")
 
 const Employee = preload("res://Characters/Employee.gd")
-const ROLES := ["research", "strategy", "finance", "marketing", "report"]
-const NAMES := ["하린", "도윤", "지호", "소이", "유진"]
-const JOBS := ["기획·조사", "전략", "재무", "마케팅", "통합 보고"]
-const COLORS := ["65edc6", "91caff", "ffcc72", "ff98b2", "d0b1ff"]
+const ROLES := ["research", "strategy", "finance", "marketing", "report", "development"]
+const NAMES := ["하린", "도윤", "지호", "소이", "유진", "시우"]
+const JOBS := ["기획·조사", "전략", "재무", "마케팅", "통합 보고", "개발"]
+const COLORS := ["65edc6", "91caff", "ffcc72", "ff98b2", "d0b1ff", "66e5fb"]
 
 var people := []
 var tiles := []
@@ -65,7 +65,14 @@ func _ready() -> void:
 	prop("coffee", 1, 4, 1)
 	decorate_office()
 	prop("meeting", 16, 16)
-	for i in 5:
+	var workstation := Sprite2D.new()
+	workstation.texture = preload("res://Assets/desk1.png")
+	workstation.scale = Vector2(0.78,0.78)
+	workstation.position = Routes.seat(5)+Vector2(30,-1)
+	workstation.flip_h = true
+	workstation.modulate = Color("a9eaff")
+	add_child(workstation)
+	for i in ROLES.size():
 		var person := Employee.new()
 		person.setup(i)
 		person.seat = Routes.seat(i)
@@ -232,9 +239,9 @@ func group_ready() -> bool:
 
 func start_meeting() -> void:
 	gathering = false
-	pair = [0,1,2,3,4]
+	pair = range(people.size())
 	for index in pair:
-		var wait: float = [0.4,0.7,0.0,0.2,0.9][index]
+		var wait: float = [0.4,0.7,0.0,0.2,0.9,1.2][index]
 		people[index].walk(Routes.meeting(index),"meeting",wait)
 	phase = "assemble"
 

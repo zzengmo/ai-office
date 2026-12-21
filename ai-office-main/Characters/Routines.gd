@@ -10,7 +10,7 @@ var think_in := 0.0
 # The first two employees can reach the lounge from their own rooms.
 const PLACES := [
 	["lounge","board","hall"], ["lounge","board","hall"],
-	["safe","hall"], ["camera","hall"], ["table","hall"]
+	["safe","hall"], ["camera","hall"], ["table","hall"], ["board","hall"]
 ]
 const LABELS := {"board":"메모 확인","safe":"금고 확인","camera":"장비 확인",
 	"table":"회의 준비","hall":"산책","lounge":"휴식"}

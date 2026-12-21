@@ -17,9 +17,9 @@ def render(result, detail, demo=False):
                  f"- 강점 · {x['strength']}",f"- 미충족 수요 · {x['gap']}",f"- 우리 대응 · {x['response']}",""]
     if not detail["competitors"]:
         rows += ["비교할 자료가 부족합니다.",""]
-    rows += ["## 위험과 대응","","| 위험 | 가능성 | 영향 | 조기 신호 | 대응 |","|---|---|---|---|---|"]
+    rows += ["## 위험과 대응","","| 위험 | 가능성 | 영향 | 조기 신호 | 대응 | 자료 |","|---|---|---|---|---|---|"]
     for x in detail["risks"]:
-        rows.append(table(*(x[k] for k in ("risk","likelihood","impact","signal","mitigation"))))
+        rows.append(table(*(x[k] for k in ("risk","likelihood","impact","signal","mitigation")), ", ".join(x.get("source_ids", []))))
     rows += ["","## 첫 90일 실행 계획","","| 기간 | 목표 | 실행 | 확인 기준 |","|---|---|---|---|"]
     for x in detail["roadmap"]:
         rows.append(table(f"{x['day']-29}~{x['day']}일",x["goal"],x["action"],x["criterion"]))

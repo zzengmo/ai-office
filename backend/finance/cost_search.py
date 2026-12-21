@@ -4,7 +4,6 @@ from copy import deepcopy
 from ..strategy.search import collect, tavily
 
 CATEGORIES = [
-    (r"쇼츠|유튜브|영상 제작|숏폼|youtube|shorts", "영상 제작 건당 판매 단가", "영상 편집 프로그램 월 구독료 공식 요금", "편당 영상 편집 외주 단가 음악 라이선스 비용"),
     (r"카페|커피|식당|음식|베이커리|디저트", "메뉴 판매가", "점포 임차료 인건비 장비 구입비", "식재료 원가율 포장비"),
     (r"쇼핑몰|이커머스|온라인 판매|스마트스토어", "상품 판매가", "쇼핑몰 이용료 창고 임대료", "매입 원가 택배비 판매 수수료"),
     (r"개발|앱|플랫폼|온라인 서비스|구독|AI|SaaS|면접", "월 구독 요금제", "클라우드 서버 월 요금 운영비", "API 사용 단가 결제 수수료"),
@@ -41,4 +40,3 @@ def research_with_costs(ctx, research_run, **kwargs):
 
 def lookup(info, search=tavily, mode="auto"):
     return collect(zip(("고정비","변동비"), plan(info)[1:]), search, mode, "F", "재무")
-

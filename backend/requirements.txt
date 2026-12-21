@@ -1,7 +1,14 @@
 fastapi==0.141.1
-pydantic==2.13.3
+pydantic>=2.13.3,<3
 python-dotenv
 uvicorn[standard]==0.46.0
-langchain-core
-langchain-openai
+langchain==1.7.0
+langchain-openai==1.8.11
 
+
+playwright==1.66.1
+filelock>=3.13
+Pillow>=10
+imageio-ffmpeg>=0.5
+google-auth-oauthlib>=1.2
+google-api-python-client>=2.120

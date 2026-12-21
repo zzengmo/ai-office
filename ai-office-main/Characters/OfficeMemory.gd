@@ -1,11 +1,11 @@
 extends RefCounted
 
 # Only fixed identifiers are persisted. Never serialize prompts or project contents.
-const TOPICS := ["설문","경쟁사","예산","촬영","보고서","커피","휴식","회의","노을"]
+const TOPICS := ["설문","경쟁사","예산","촬영","보고서","커피","휴식","회의","노을","개발"]
 const DRINKS := ["아메리카노","라떼","밀크티","녹차","홍차","콜드브루","카푸치노","에스프레소","유자차","캐모마일","물"]
 const LIMIT := 40
 var history := []
-var drinks := ["","","","",""]
+var drinks := ["","","","","",""]
 var path: String
 var saved := true
 
@@ -20,8 +20,8 @@ func _init(file_path := "user://staff_memory.json") -> void:
 	if not data is Dictionary or data.get("version") != 1:
 		return
 	var known = data.get("drinks")
-	if known is Array and known.size() == drinks.size():
-		for i in drinks.size():
+	if known is Array and known.size() <= drinks.size():
+		for i in known.size():
 			if known[i] in DRINKS:
 				drinks[i] = known[i]
 	var items = data.get("history")

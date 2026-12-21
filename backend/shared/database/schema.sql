@@ -82,10 +82,25 @@ CREATE TABLE IF NOT EXISTS usage_logs (
     task_id INTEGER NOT NULL REFERENCES tasks(task_id),
     model_id TEXT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('completed', 'failed')),
+    call_count INTEGER NOT NULL DEFAULT 1 CHECK (call_count >= 1),
     input_tokens INTEGER CHECK (input_tokens IS NULL OR input_tokens >= 0),
     output_tokens INTEGER CHECK (output_tokens IS NULL OR output_tokens >= 0),
     estimated_cost_usd REAL CHECK (estimated_cost_usd IS NULL OR estimated_cost_usd >= 0),
     created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS finance_reviews (
+    project_id TEXT PRIMARY KEY REFERENCES projects(project_id),
+    state_json TEXT NOT NULL CHECK (json_valid(state_json)),
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS finance_actuals (
+    project_id TEXT NOT NULL REFERENCES projects(project_id),
+    month TEXT NOT NULL CHECK (month GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'),
+    body_json TEXT NOT NULL CHECK (json_valid(body_json)),
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (project_id, month)
 );
 
 CREATE INDEX IF NOT EXISTS idx_projects_status_created
@@ -96,5 +111,20 @@ CREATE INDEX IF NOT EXISTS idx_events_project_event
     ON handoff_events(project_id, event_id);
 CREATE INDEX IF NOT EXISTS idx_usage_task
     ON usage_logs(task_id);
+CREATE INDEX IF NOT EXISTS idx_finance_actuals_project_month
+    ON finance_actuals(project_id, month);
 
-PRAGMA user_version = 1;
+PRAGMA user_version = 3;
+
+CREATE TABLE IF NOT EXISTS office_notes (
+ project_id TEXT NOT NULL REFERENCES projects(project_id),
+ kind TEXT NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload)),
+ PRIMARY KEY(project_id,kind)
+);
+
+CREATE TABLE IF NOT EXISTS prototype_versions (
+    project_id TEXT NOT NULL REFERENCES projects(project_id),
+    version INTEGER NOT NULL,
+    payload TEXT NOT NULL CHECK(json_valid(payload)),
+    PRIMARY KEY(project_id,version)
+);

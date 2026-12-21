@@ -1,0 +1,58 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI OFFICE · 전략 검토</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f6;color:#172f39;font:15px/1.65 "Malgun Gothic",sans-serif}main{max-width:1100px;margin:auto;padding:30px 20px}header{background:#102e39;color:white;padding:23px 0}header main{padding-block:6px}h1{margin:4px 0;font-size:28px}h2{font-size:20px;margin:0 0 12px}h3{font-size:16px}article{background:white;border:1px solid #dce5e6;padding:22px;border-radius:14px;margin-bottom:18px;overflow:auto}small{color:#56717b}header small{color:#81dac8;font-weight:bold;letter-spacing:2px}button,input,select{font:inherit;border:1px solid #cedcdd;border-radius:7px;padding:9px 12px;max-width:100%}button{background:#08756c;color:white;font-weight:bold;border:none;cursor:pointer;margin:4px 3px}button:hover{background:#095453}button:disabled{opacity:.45}button.alt{color:#124655;background:#dfefed}label{display:flex;flex-direction:column;font-size:13px;gap:4px}section{display:flex;gap:10px;flex-wrap:wrap;align-items:end}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}th,td{padding:10px;text-align:right;border-bottom:1px solid #e5eeee}th:first-child,td:first-child{text-align:left}th{color:#55707a;font-size:13px}.pick{background:#e1f6ee}.loss{color:#ad3726}strong{color:#00736b}aside{border-left:4px solid #0e8a7c;padding:12px;background:#eef8f5;margin:12px 0}summary{cursor:pointer;color:#095e65;font-weight:bold}details{margin:12px 0}#msg{position:sticky;top:0;background:#ffefcf;color:#803f08;z-index:2}#msg:not(:empty){padding:12px}p{margin:8px 0}#actual input{width:150px}
+</style>
+<header><main><small>AI OFFICE / 03</small><h1>사업전략과 손익 검토</h1>전략 비교　 /　 위험 검토　 /　 계획 승인　 /　 월별 실적</main></header>
+<main><div id="msg" role="status"></div><article>
+<section><label>시연용 초기 자금 (원)<input id="budget" type="number" min="0" value="1000000"></label><button onclick="demo()">모의 면접 서비스 시연</button><label>저장된 프로젝트<select id="projects"></select></label><button class="alt" onclick="openSaved()">열기</button></section>
+<small>시연은 가상 수치와 규칙으로 계산합니다. 실제 실적과 구분해 저장합니다.</small>
+<details><summary>실제 AI 분석 시작</summary><p>feedback_input.json은 양식 예시입니다. 2번 담당자의 시장조사 결과가 포함된 입력 JSON을 선택하세요. 선택한 모델로 전략과 재무를 분석합니다. 추가 검색 및 모델 사용료가 발생합니다.</p>
+<input type="file" id="file" accept=".json"><button onclick="live()">실제 API로 분석</button></details></article>
+<div id="view"></div></main>
+<script>
+const $=id=>document.getElementById(id), esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const num=n=>n==null?'미확인':n.toLocaleString('ko-KR'),money=n=>n==null?'미확인':'<span class="'+(n<0?'loss':'')+'">'+num(n)+'원</span>'
+let state,busy=false
+async function api(p){
+ const r=await fetch('/api',{method:'POST',headers:{'X-Session':'__TOKEN__','Content-Type':'application/json'},body:JSON.stringify(p)})
+ const data=await r.json();if(!r.ok)throw Error(data.error||'연결 실패');return data
+}
+async function refresh(){
+ const list=await api({op:'list'})
+ $('projects').innerHTML=list.map(x=>'<option value="'+esc(x.id)+'">'+(x.demo?'[시연] ':'[실제] ')+esc(x.name)+' · '+esc(x.id.slice(0,6))+'</option>').join('')
+ if(state)$('projects').value=state.id
+}
+async function act(p){
+ if(busy)return;busy=true;$('msg').textContent='처리 중입니다. 실제 AI 분석은 몇 분 걸릴 수 있습니다.'
+ try{state=await api({id:state?.id,version:state?.version,...p});render();await refresh();$('msg').textContent=''}
+ catch(e){$('msg').textContent=e.message}finally{busy=false}
+}
+function demo(){if(!$('budget').reportValidity())return;act({op:'demo',budget:$('budget').value===''?null:Number($('budget').value)})}
+function openSaved(){if($('projects').value)act({op:'get',id:$('projects').value})}
+async function live(){try{const j=JSON.parse(await $('file').files[0].text());act({op:'live',context:j.context||j})}catch{$('msg').textContent='시장조사 입력 JSON 파일을 확인하세요.'}}
+function table(head,rows){return '<table><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+rows.map(([flag,...cells])=>'<tr class="'+(flag?'pick':'')+'">'+cells.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</table>'}
+function line(v,label,pick=false){return [pick,esc(label),...v.rows.map(r=>money(r.profit_krw)),num(v.rows[2].break_even_customers),v.score]}
+const header=['전략 / 월 손익','저조 30%','보수 60%','기본 100%','낙관 150%','손익분기(명)','점수']
+function desc(v){let o=v.option;return '<p><b>'+esc(o.name)+'</b> · '+esc(o.action)+'</p><p>초기비 '+money(o.startup)+' · 가격 '+money(o.price)+' × '+num(o.customers)+'명 · 월 고정비 '+money(o.fixed.reduce((a,b)=>a+b.amount_krw,0))+' · 고객당 '+money(o.unit)+'</p><small>'+esc(o.basis)+' / '+esc(o.tradeoff)+'</small><p class="loss">'+esc(v.flags.join(' · '))+'</p>'}
+function comparison(r){
+ let a=r.actual,html=''
+ if(a)html+='<h3>'+esc(a.month)+' 실적과 기존 예측</h3>'+table(['항목','예측','실제','차이'],Object.entries({customers:'고객 수(명)',sales:'매출',fixed:'고정비',variable:'변동비 합계',profit:'손익'}).map(([k,v])=>[false,v,...[a.expected,a.actual,a.delta].map(x=>k=='customers'?num(x[k]):money(x[k]))]))+'<p>'+esc(a.drivers.join(' · '))+' '+esc(a.note)+'</p>'
+ html+=r.rounds.map((x,i)=>'<aside><b>재무 검토 '+(i+1)+'</b>　'+esc(x.audit.concern)+' '+esc(x.audit.request)+(x.audit.decision=='revise'?'<p><b>전략 수정안</b>　'+esc(x.after.option.action)+' '+esc(x.reason)+'</p><strong>'+esc(x.verdict)+'</strong> · 기본 손익 '+money(x.after.rows[2].profit_krw)+' · 보수 손익 '+money(x.after.rows[1].profit_krw):'')+'</aside>').join('')
+ return html+table(header,[line(r.before,a?'실적 반영 기준':'수정 전'),line(r.final,'검토 결과',true)])+desc(r.final)+(!r.final.eligible?'<p class="loss">실행 조건 미충족 또는 확인 필요 · 승인해도 비교 기준으로만 저장됩니다.</p>':'')
+}
+function render(){
+ let s=state,r=s.review
+ let html='<article><h2>'+(s.demo?'[모의 시연] ':'[실제 API] ')+esc(s.idea)+'</h2><p>초기 자금 '+money(s.budget)+' · '+(s.demo?'가상 실적 전용':'실적과 메모가 AI에 전송되며 비용이 발생합니다')+' · 버전 '+s.version+'</p>'+table(header,s.options.map(x=>line(x,x.option.name,x.option.name==s.selected.option.name)))+'<p><strong>최초 추천 후보　'+esc(s.selected.option.name)+'</strong>　'+esc(s.selected.flags.join(' · '))+'</p><small>예상 고객 수의 30%, 60%, 100%, 150%를 적용합니다. 초기비는 월 손익에서 제외합니다. 점수는 비교 지표이며 성공 확률을 의미하지 않습니다.</small><details><summary>선정 기준과 세 전략의 가정</summary><p>기본 흑자 또는 손익 0원, 양의 공헌이익, 고객 확보와 초기 자금 충족을 우선합니다. 수익성 30 · 적자 방어 25 · 손익분기 15 · 초기 자금 15 · 경쟁력 10 · 성장성 5</p>'+s.options.map(desc).join('')+'</details></article>'
+ html+='<article><h2>상호 검토와 수정 전후 비교</h2>'+comparison(r)
+ if(s.pending)html+='<p>승인은 다음 실적과 비교할 기준을 저장합니다. 금액과 비용 절감 가능성을 직접 확인하세요.</p><button onclick="approve(0)">검토 결과 승인</button><button class="alt" onclick="approve(1)">수정 전 기준 선택</button>'+(s.approved?'<button class="alt" onclick="approve(2)">기존 승인안 유지</button>':'')
+ html+='</article>'
+ if(s.approved&&!s.pending)html+='<article><h2>승인한 계획</h2>'+desc(s.approved)+'<button class="alt" onclick="download()">팀 전달용 JSON 저장</button><h3>'+(s.demo?'가상 월 실적 입력':'실제 월 실적 입력')+'</h3><form id="actual" onsubmit="record(event)"><section><label>대상 월<input name="month" type="month" required></label>'+['유료 고객 수','월 매출','월 고정비','월 변동비 합계'].map((x,i)=>'<label>'+x+'<input type="number" required min="0" name="'+['customers','sales','fixed','variable'][i]+'" value="'+(s.demo?[40,400000,400000,200000][i]:'')+'"></label>').join('')+'</section><label>상황 설명 (선택)<input name="note" maxlength="500"></label><button>실적 저장 및 재검토</button></form><small>원 단위로 입력하세요. 월별로 한 번, 시간순으로 기록합니다. 최근 3개월까지 반영합니다.</small></article>'
+ html+='<article><h2>저장 기록</h2>'+s.history.slice().reverse().map(x=>'<details><summary>'+x.version+' · '+(x.kind=='approve'?'계획 승인':x.kind=='actual'?esc(x.body.actual.month)+' 실적 검토':'최초 분석')+' · '+esc(x.created)+' UTC</summary>'+(x.kind=='approve'?desc(x.body.approved):comparison(x.body))+'</details>').join('')+'</article>'
+ $('view').innerHTML=html
+}
+function approve(i){act({op:'approve',choice:['final','before','keep'][i]})}
+function record(e){e.preventDefault();let a=Object.fromEntries(new FormData(e.target));for(let k of ['customers','sales','fixed','variable'])a[k]=Number(a[k]);act({op:'actual',actual:a})}
+function download(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state.export,null,2)],{type:'application/json'}));a.download=(state.demo?'DEMO_':'')+state.id+'_'+state.version+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+refresh().catch(e=>$('msg').textContent=e.message)
+</script></html>

@@ -12,7 +12,7 @@ def run(ctx, *, callbacks=None, model=None, search=tavily, search_mode="auto"):
     info, research, ids = context(ctx)
     strategy = Strategy.model_validate(ctx["previous_results"]["strategy"]["data"])
     check_sources(strategy, ids)
-    refs, notes = ([],[]) if search_mode=="grounded" else lookup(info, search, search_mode)
+    refs, notes = lookup(info, search, search_mode)
     payload = {"input": info, "research": research, "strategy": strategy.model_dump(),
                "finance_search": refs, "search_limitations": notes}
     costs = Finance.model_validate(generate(ctx, SYSTEM, Finance, payload, callbacks, model)).model_copy(deep=True)
@@ -43,9 +43,6 @@ def run(ctx, *, callbacks=None, model=None, search=tavily, search_mode="auto"):
     data = dict(period="monthly", currency="KRW", price_krw=p.price_krw,
                 monthly_customers=p.monthly_customers, **costs.model_dump(), **calculate(p, costs))
     verify(data)
-    if search_mode=="grounded":
-        from ..evidence import label_finance
-        label_finance(data,research["market_findings"],research["sources"])
     k = data["break_even_customers"]
     point = f"{k:,}명" if k is not None else "산정 불가(가격이 고객당 변동비 이하)"
     summary = (f"월 예상 매출 {data['revenue_krw']:,}원 · 비용 {data['cost_krw']:,}원 · "

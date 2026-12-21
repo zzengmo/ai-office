@@ -19,6 +19,8 @@ func _ready() -> void:
 	var settings := ConfigFile.new()
 	if settings.load("user://sound.cfg") == OK:
 		muted = settings.get_value("audio","muted",false)
+	if DisplayServer.get_name() == "headless":
+		return
 	rng.seed = 427
 	for key in CUES:
 		var player := AudioStreamPlayer.new()
@@ -51,7 +53,7 @@ func synth(notes: Array, keys: bool) -> AudioStreamWAV:
 	return sound
 
 func play(key: String) -> void:
-	if not muted:
+	if not muted and sounds.has(key):
 		sounds[key].play()
 
 func toggle() -> void:
@@ -64,3 +66,10 @@ func toggle() -> void:
 	var settings := ConfigFile.new()
 	settings.set_value("audio","muted",muted)
 	settings.save("user://sound.cfg")
+
+func _exit_tree() -> void:
+	for sound in sounds.values():
+		if is_instance_valid(sound):
+			sound.stop()
+			sound.stream = null
+	sounds.clear()

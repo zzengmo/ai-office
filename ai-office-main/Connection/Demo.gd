@@ -4,9 +4,9 @@ const KEYS := ["research","strategy","finance","marketing","report"]
 const JOBS := ["기획·시장조사","전략 분석","재무 분석","마케팅","보고서 통합"]
 const MODELS := [
 	{"label":"Luna","model_id":"gpt-6-luna","reasoning_efforts":["low","medium"]},
-	{"label":"Sol","model_id":"gpt-6-sol","reasoning_efforts":["low","medium"]},
-	{"label":"Astra","model_id":"gpt-6-astra","reasoning_efforts":["low","medium"]},
-	{"label":"Mini","model_id":"gpt-5.4-mini","reasoning_efforts":[]}
+	{"label":"Sol","model_id":"gpt-6.2-sol","reasoning_efforts":["low","medium"]},
+	{"label":"Astra","model_id":"gpt-6.3-astra","reasoning_efforts":["low","medium"]},
+	{"label":"Mini","model_id":"gpt-5.4-mini-2026-03-17","reasoning_efforts":[]}
 ]
 const STORAGE := "user://demo_offices.json"
 var projects := {}

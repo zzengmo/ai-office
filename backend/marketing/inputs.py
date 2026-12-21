@@ -1,7 +1,7 @@
 """최종 기획서 20~22쪽. 공통 runner가 넘긴 완료 결과만 검증합니다."""
 from typing import Generic, Literal, TypeVar
 from uuid import UUID
-from pydantic import model_validator, field_validator
+from pydantic import Field, model_validator, field_validator
 from .customer import Record, Text, Money
 from .campaign import Marketing
 
@@ -68,6 +68,7 @@ class Pricing(Record):
 class Risk(Record):
     risk: str
     mitigation: str
+    source_ids: list[str] = Field(default_factory=list)
 
 
 class Strategy(Record):
@@ -140,17 +141,7 @@ class Request(Record):
     project_id: str
     input: Project
     previous_results: Previous
-    model_id: str
-
-    @field_validator("model_id")
-    @classmethod
-    def valid_model(cls,value):
-        if value is None or value == MODEL_ID:
-            return value
-        from backend.shared.models.catalog import MODEL_IDS
-        if value not in MODEL_IDS:
-            raise ValueError("지원하지 않는 마케팅 모델")
-        return value
+    model_id: Literal["gpt-6-luna", "gpt-6.2-sol", "gpt-6.3-astra", "gpt-5.4-mini-2026-03-17"]
     reasoning_effort: str | None
 
     @field_validator("project_id")
@@ -179,6 +170,12 @@ class Request(Record):
             if not re.fullmatch(r"S[1-9][0-9]*", source.source_id) or source.source_id in ids:
                 raise ValueError(location + ".source_id 중복 또는 형식 오류")
             ids.add(source.source_id)
+        strategy = prev.strategy.data
+        additional = {match[1] for note in strategy.limitations
+                      if (match := re.match(r"전략 검색 참고 \[(T[1-9]\d*)\] https?://\S+$", note))}
+        for risk in strategy.risks:
+            if set(risk.source_ids) - ids - additional:
+                raise ValueError("위험 출처가 조사 또는 전략 자료에 없습니다.")
         for item in [*research.market_findings, *research.competitors, prev.strategy.data]:
             if not set(item.source_ids) <= ids:
                 raise ValueError("정식 조사 자료에 없는 출처입니다.")

@@ -1,5 +1,6 @@
 """업종별 조사 요청과 재무 단계의 독립 검색. DB에는 쓰지 않는다."""
 import json
+from backend import trace
 import os
 import re
 from backend.config import load_api_keys
@@ -36,7 +37,7 @@ def collect(jobs, search, mode, prefix, role):
     refs, notes, seen = [], [], set()
     for label, query in jobs:
         try:
-            rows = search(query)
+            rows = trace.search(search, query)
         except (RuntimeError, OSError) as exc:
             reason = str(exc) if search is tavily and isinstance(exc, RuntimeError) else "검색 서비스 오류"
             notes.append(f"{label} 검색 실패 · {reason}")
@@ -62,6 +63,7 @@ def collect(jobs, search, mode, prefix, role):
             seen.add(url)
             refs.append(dict(id=f"{prefix}{len(refs)+1}", category=label, url=url,
                              title=str(row.get("title") or parts.hostname)[:110], excerpt=body.strip()[:600]))
+            trace.source(refs[-1]["id"], row, refs[-1]["title"], refs[-1]["excerpt"])
         if not count:
             notes.append(f"{label} 검색에서 유효한 자료를 확보하지 못했습니다.")
     if mode == "required" and (notes or not refs):

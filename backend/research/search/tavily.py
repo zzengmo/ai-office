@@ -23,7 +23,7 @@ class TavilySearch:
                 "search_depth": "advanced",
                 "max_results": max_results,
                 "include_answer": False,
-                "include_raw_content": "text",
+                "include_raw_content": False,
             }
         ).encode("utf-8")
         request = Request(
@@ -41,6 +41,6 @@ class TavilySearch:
             raise RuntimeError(f"Tavily connection failed: {error.reason}") from error
         if not isinstance(payload, dict):
             raise RuntimeError("Tavily returned an invalid response")
-        results = payload.get("results") or []
+        results = payload.get("results", [])
         return [item for item in results if isinstance(item, dict)]
 

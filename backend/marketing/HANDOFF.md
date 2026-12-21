@@ -19,7 +19,7 @@ Python 3.11 가상환경에서 팀 의존성과 requirements-member4.txt의 검�
     # 공통 실행부에서 완료 저장 후 보고서용 입력을 따로 구성합니다.
     report_result = report.run(report_ctx)
 
-- ctx는 examples/input.json을 참고하세요. input.selected_idea는 확정된 값, model_id는 gpt-6-luna입니다. 실제 호출 시 서버의 OPENAI_API_KEY가 필요합니다. 다른 모델은 거부합니다.
+- ctx는 examples/input.json을 참고하세요. input.selected_idea는 확정된 값, model_id는 gpt-6-luna입니다. 실제 호출 시 서버의 OPENAI_API_KEY가 필요합니다. 통합 실행기에서는 공통기획서 모델 목록의 선택값을 사용하며, 실제 모델 ID와 요청 ID를 검증합니다.
 - callbacks는 팀 사용량 기록용 콜백 목록입니다. 별도 호출 추적 시 config 인자를 생략할 수 있습니다.
 - report_ctx는 examples/completed.json과 같습니다. previous_results.marketing에 완료 결과를 넣고 model_id와 reasoning_effort를 null로 설정합니다. AI 호출이 없습니다.
 - 반환값은 summary, data 두 필드입니다. 예외 발생 시 공통 실행부에서 실패 처리합니다. DB 저장, 프로젝트 일치, 상태 및 이벤트 처리는 공통 실행부 담당입니다.

@@ -22,7 +22,7 @@ var effect_time := 0.0
 
 func setup(index: int) -> void:
 	role = index
-	sprite.texture = load("res://Assets/employee%d.png" % role)
+	sprite.texture = preload("res://Characters/Developer.gd").texture() if role == 5 else load("res://Assets/employee%d.png" % role)
 	sprite.hframes = FRAMES
 	sprite.vframes = 2
 	sprite.position.y = -22
@@ -33,7 +33,7 @@ func setup(index: int) -> void:
 	paper.hide()
 	add_child(paper)
 	elapsed = randf_range(0,10)
-	pace = [1.03,0.94,0.9,1.08,0.98][index]
+	pace = [1.03,0.94,0.9,1.08,0.98,1.1][index]
 	gesture_in = randf_range(1.2,7.0)
 	blink_in = randf_range(0.3,4.5)
 
@@ -49,6 +49,7 @@ func set_work(next: String, immediate: bool) -> void:
 	if next == status:
 		return
 	status = next
+	queue_redraw()
 	gesture_left = 0.0
 	if next == "completed" and not immediate:
 		gesture_frame = 7
@@ -78,6 +79,21 @@ func _draw() -> void:
 	if selected:
 		draw_arc(Vector2.ZERO, 17, 0, TAU, 32, Color("fff5a7"), 2.0)
 
+	if status == "running" and motion == "":
+		draw_set_transform(Vector2(-17 if role%2 == 0 else 17,-29),0)
+		var tint := Color(["65edc6","91caff","ffcc72","ff98b2","d0b1ff","66e5fb"][role])
+		draw_rect(Rect2(-8,-7,16,14),Color("181831ed"))
+		if role == 0:
+			var lens := Vector2(sin(elapsed*3)*2,-1)
+			draw_arc(lens,3,0,TAU,16,tint,1.4)
+			draw_line(lens+Vector2(2,2),lens+Vector2(5,5),tint,2)
+		elif role in [1,2,3]:
+			for column in 3:
+				var h := 3+floorf((1+sin(elapsed*4+column))*3)
+				draw_rect(Rect2(-6+column*4,5-h,3,h),tint)
+		else:
+			for row in 3:
+				draw_rect(Rect2(-5,-4+row*4,3+fmod(elapsed*9+row*3,8),2),tint)
 	if motion == "coffee":
 		var side := -1 if sprite.flip_h else 1
 		draw_set_transform(Vector2(side*10,-22),0)
@@ -154,6 +170,8 @@ func _process(delta: float) -> void:
 		blink_in = randf_range(2.2,5.5)
 	gesture_left -= delta
 	departure -= delta
+	if status == "running":
+		queue_redraw()
 	if motion in ["coffee","celebrate"] or effect_time > 0:
 		effect_time = effect_time+delta if motion in ["coffee","celebrate"] else 0.0
 		queue_redraw()

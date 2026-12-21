@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>서비스 체험</title>
+<style>
+*{box-sizing:border-box}body{--bg:#f4f6ff;--ink:#172047;--tone:#5045d8;--paper:#fff;--line:#17204720;--soft:#ebeaff;margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+.cafe{--bg:#fbf5e6;--ink:#352619;--tone:#855022;--soft:#f4e3c5}
+.shop{--bg:#f3f6f4;--ink:#172b27;--tone:#08654b;--soft:#d5efdf}
+.booking{--bg:#faf6fe;--ink:#3e2852;--tone:#82439b;--soft:#f1defa}
+.school{--bg:#eff9ff;--ink:#123356;--tone:#016099;--soft:#cdecff}
+.dark{--bg:#111628;--paper:#1d243a;--tone:#465cc8;--ink:#f8f9ff;--line:#ffffff33;--soft:#2d3859}
+header,main,footer{max-width:1130px;margin:auto;padding:22px 30px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line)}
+strong{font-size:18px}button,input,textarea,select{font:inherit;border-radius:12px;border:1px solid var(--line);padding:12px 18px;color:inherit;background:var(--paper)}
+button{cursor:pointer;font-weight:700;transition:transform .18s,box-shadow .18s}
+button:hover{transform:translateY(-2px);box-shadow:0 6px 14px #11244715}
+button:focus-visible,input:focus,textarea:focus{outline:3px solid #e99936}
+button.primary{background:var(--tone);color:white;border-color:transparent}
+input,textarea,select{width:100%;margin:8px 0 14px}
+textarea{resize:vertical;min-height:145px}
+h1,h2,h3,p{margin:0 0 16px}h1{font-size:clamp(30px,3.6vw,52px);line-height:1.25;letter-spacing:-.055em;max-width:19em}h2{letter-spacing:-.04em}
+p{opacity:.83}small,footer{font-size:13px;opacity:.8}
+.hero{display:grid;grid-template-columns:1.3fr 1fr;align-items:center;gap:4%;padding:40px 0}
+.hero p{font-size:18px}.hero small{display:block;margin-bottom:12px}
+.cafe .hero{grid-template-columns:1fr 1.3fr}.cafe .hero svg{order:-1}.cafe h1{font-family:Batang,serif}
+svg{width:100%;max-height:330px}
+.cards{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr))}
+article,section{border:1px solid var(--line);background:var(--paper);padding:24px;border-radius:20px}
+article{display:flex;flex-direction:column;align-items:start;gap:8px}article button{margin-top:auto}
+section{margin:20px 0}article h3{font-size:17px}.step{padding:14px 0;border-bottom:1px solid var(--line)}
+.note{background:var(--soft);border-radius:14px;padding:18px;margin:16px 0}progress{width:100%;accent-color:var(--tone)}.price{font-size:23px;font-weight:800}
+footer{border-top:1px solid var(--line);margin-top:36px}
+.compact main{max-width:700px}.compact .hero{display:block}.compact svg{display:none}
+@media(max-width:740px){header,main,footer{padding:16px}.hero,.cafe .hero{display:flex;flex-direction:column;align-items:stretch;padding:16px 0;gap:18px}.hero svg{height:158px;order:-1}article,section{padding:17px}h1{font-size:29px}.hero p{font-size:16px}.row{gap:8px}button{font-size:15px}header strong{max-width:55%}}
+</style></head><body><header><strong id="logo"></strong><button id="home">처음으로</button></header>
+<main id="app"></main><footer>AI OFFICE · 체험용 웹사이트　 |　 실제 주문·결제·예약은 진행되지 않습니다. 입력은 이 탭에서만 사용합니다.</footer>
+<script>
+'use strict'
+const p=__PROJECT__
+const $=id=>document.getElementById(id), app=$('app')
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const money=n=>n==null?'가격 협의':n.toLocaleString('ko-KR')+'원'
+const k=p.kind, cafe=k==='cafe', interview=k==='interview', store=cafe||k==='shop'
+document.body.className=[k,p.theme,p.compact?'compact':''].join(' ')
+document.title=p.name+' · 체험판'
+$('logo').textContent='◈  '+p.brand
+let cart=[],lesson=new Set(),answers=[],active=0,keyword='',stage=0,job=''
+const heroArt={
+ cafe:'<ellipse cx="210" cy="211" rx="133" ry="31" fill="#d49961"/><path d="M115 105H270V162Q268 220 192 220T115 162Z" fill="#fff5da"/><path d="M268 122Q340 100 275 177" stroke="#fff5da" fill="none" stroke-width="17"/><ellipse cx="192" cy="105" rx="77" ry="22" fill="#472b22"/><path d="M160 100Q135 77 190 98Q255 65 196 116Z" fill="#e6b882"/>',
+ shop:'<path d="M116 100L220 58L321 101V215L218 257L116 213Z" fill="#f9d292"/><path d="M116 100L219 144L321 101L219 59Z" fill="#ffefc9"/><path d="M219 144V257L321 215V101Z" fill="#de9c63"/><path d="M170 79L268 122V172" stroke="#fa7250" stroke-width="18" fill="none"/>',
+ booking:'<rect x="96" y="63" width="227" height="177" rx="20" fill="white"/><path d="M96 109H323" stroke="#d6b5eb" stroke-width="12"/><path d="M149 44V84M267 44V84" stroke="#ffaf8e" stroke-width="16"/><path d="M171 169L201 199L254 140" fill="none" stroke="#7949a0" stroke-width="18"/>',
+ school:'<path d="M57 85Q139 55 210 102Q280 53 363 85V228Q280 198 210 245Q139 198 57 228Z" fill="#fff4cd"/><path d="M210 103V243" stroke="#eca44c" stroke-width="8"/><path d="M90 120L176 135M90 152L176 167M244 135L324 120" stroke="#187eaf" stroke-width="10"/>'
+}
+function art(){
+ const fallback='<rect x="55" y="52" width="301" height="178" rx="24" fill="#fff"/><circle cx="95" cy="90" r="18" fill="#84efd6"/><path d="M138 85H303M138 101H262" stroke="#c1c4ef" stroke-width="8" stroke-linecap="round"/>'+[22,43,65,34,54,83,50,28,59,44,17].map((h,i)=>'<rect x="'+(93+21*i)+'" y="'+(165-h/2)+'" width="10" height="'+h+'" rx="5" fill="#5958cd"/>').join('')+'<circle cx="327" cy="205" r="44" fill="#84efd6"/><path d="M308 205L323 220L348 190" stroke="#145258" stroke-width="9" fill="none"/>'
+ return '<svg viewBox="0 0 420 290" aria-hidden="true"><rect width="420" height="290" rx="30" fill="var(--tone)"/><circle cx="320" cy="74" r="112" fill="#ffffff16"/><circle cx="55" cy="226" r="95" fill="#ffffff11"/>'+(heroArt[k]||fallback)+'</svg>'
+}
+function btn(id,title,primary=true){return '<button id="'+id+'" class="'+(primary?'primary':'')+'">'+title+'</button>'}
+function show(html){app.innerHTML=html;window.scrollTo(0,0)}
+const cards=()=>p.scope.map((f,i)=>'<article><small>0'+(i+1)+'</small><h3>'+esc(f)+'</h3></article>').join('')
+function home(){
+ show('<div class="hero"><div><small>'+esc(p.audience||'서비스 미리보기')+' · 체험판</small><h1>'+esc(p.name)+'</h1><p>'+esc(p.pitch)+'</p><div class="row">'+btn('start',p.action+'　→')+'<div><small>제안 가격 </small><strong>'+money(p.price)+'</strong></div></div></div>'+art()+'</div><h2>'+(store?'이용 안내':'지금 체험할 기능')+'</h2><div class="cards">'+cards()+'</div>')
+}
+function list(){
+ const rows=p.items.map((v,i)=>[v,i]).filter(([v])=>v.toLowerCase().includes(keyword.toLowerCase()))
+ $('items').innerHTML=rows.map(([v,i])=>'<article><small>'+esc(p.brand)+' / 0'+(i+1)+'</small><h3>'+esc(v)+'</h3><p>'+money(p.price)+'</p>'+btn('item'+i,k==='school'?(lesson.has(i)?'복습하기':'강의 상세'):store?'상세 보기':'시간 선택',false)+'</article>').join('')||'<p>검색 결과가 없습니다.</p>'
+}
+function browse(){
+ show('<div class="row"><h2>'+({cafe:'오늘의 메뉴',shop:'상품 목록',school:'내 강의실',booking:'서비스 선택'})[k]+'</h2>'+(store?btn('basket','장바구니 '+cart.length,false):'')+'</div>'+
+ (k==='school'?'<p>수강 진도 '+Math.round(100*lesson.size/p.items.length)+'%</p><progress value="'+lesson.size+'" max="'+p.items.length+'"></progress>':'')+
+ (p.search?'<input id="query" type="search" placeholder="이름으로 검색" value="'+esc(keyword)+'">':'')+
+ '<div id="items" class="cards"></div><p class="note">체험용 예시 목록입니다. 각 항목에 같은 기준 단가를 적용했습니다.</p>'+(cafe?btn('reserve','방문 예약',false):''))
+ list()
+ if($('query'))$('query').oninput=e=>{keyword=e.target.value;list()}
+}
+function detail(i){
+ active=i
+ show(btn('back','← 목록',false)+'<section><h2>'+esc(p.items[i])+'</h2><p>'+esc(p.features[i%p.features.length])+'</p><div class="row"><b class="price">'+money(p.price)+'</b>'+btn('continue',store?'장바구니 담기':k==='school'?'학습 시작':'예약하기')+'</div></section>')
+}
+function basket(){
+ show('<h2>장바구니</h2>'+cart.map((i,n)=>'<div class="row step"><b>'+esc(p.items[i])+'</b>'+money(p.price)+btn('remove'+n,'삭제',false)+'</div>').join('')+'<section class="row">'+btn('back','계속 둘러보기',false)+(cart.length?'<strong>'+money(p.price==null?null:cart.length*p.price)+'</strong>'+btn('order','모의 주문'):'선택한 상품이 없습니다.')+'</section>')
+}
+function finish(text){show('<section><small>체험 완료</small><h2>'+esc(text)+'</h2><p>실제 접수나 결제가 이루어지지 않았습니다.</p>'+btn('again','다시 체험하기')+'</section>')}
+function booking(){
+ let d=new Date();d.setDate(d.getDate()+1)
+ const day=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)
+ show('<section><h2>'+esc(cafe?'방문 예약':p.items[active])+'</h2><label>방문 날짜<input type="date" id="date" min="'+day+'" value="'+day+'" required></label><label>시간<select id="time"><option>11:00</option><option>14:00</option><option>17:00</option></select></label><label>체험용 별명<input id="alias" maxlength="24" placeholder="예시 별명 입력" required></label>'+btn('book','모의 예약 확인')+'</section>')
+}
+function practice(){
+ const questions=['지원 직무를 선택한 이유를 경험과 연결해 주세요.','팀에서 어려움을 해결한 경험과 맡은 역할을 알려 주세요.','결과를 어떻게 측정했고 무엇을 배웠나요?']
+ show('<div class="row"><h2>'+(interview?'면접 연습':'기능 체험')+'</h2>'+btn('dashboard','결과 기록 '+answers.length,false)+'</div><section>'+
+ (interview?'<label>지원 직무 (선택)<input id="job" maxlength="40" value="'+esc(job)+'" placeholder="예: 프론트엔드 개발자"></label><small>질문 '+(stage+1)+' / 3</small><h2>'+questions[stage]+'</h2>':'<label>기능 선택<select id="feature">'+p.features.map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></label>')+
+ '<textarea id="answer" required maxlength="2000" placeholder="'+(interview?'답변을 작성해 주세요.':'분석할 내용이나 요청을 입력하세요.')+'"></textarea><div class="row">'+btn('analyze',interview?'답변 점검':'입력 분석')+'<small>로컬 규칙 기반 체험 · 외부 AI 호출 없음</small></div></section>')
+}
+function analyze(){
+ const text=$('answer').value.trim()
+ if(!text){$('answer').focus();return}
+ if(interview)job=$('job').value.trim()
+ const numbers=text.match(/\d+(?:[.,]\d+)?%?/g)||[]
+ const keywords=[...new Set(text.split(/\s+/).filter(w=>w.length>=2))].slice(0,6)
+ const advice=interview?[text.length<60?'상황과 본인의 행동을 한 문장씩 추가해 보세요.':'첫 문장에 본인의 역할이 드러나는지 확인하세요.',numbers.length?'숫자의 비교 기준과 기간을 함께 설명하세요.':'성과를 보여 줄 수 있는 횟수나 기간을 추가해 보세요.'].join(' '):'우선 검토할 항목 · '+($('feature').value)+' / '+(numbers.length?'수치의 단위와 적용 조건을 확인하세요.':'기한이나 목표 수치를 지정해 보세요.')
+ const focus=job&&interview?' · '+job+' 직무명 '+(text.includes(job)?'언급함':'미언급'):''
+ answers.push({text,advice:advice+focus})
+ show('<section><small>규칙 기반 분석 결과</small><h2>'+text.length+'자　·　수치 '+numbers.length+'개</h2><p>'+esc(keywords.join(' • '))+'</p><div class="note">'+esc(advice+focus)+'</div><div class="row">'+btn('next',interview&&stage<2?'다음 질문':'다시 입력')+btn('dashboard','결과 기록',false)+'</div></section>')
+}
+function estimate(){
+ show('<section><h2>예상 견적</h2><label>작업 종류<select id="service">'+p.items.map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></label>'+
+  '<label>건당 단가 (원)<input type="number" id="rate" min="0" max="1000000000" required value="'+(p.price??0)+'"></label>'+
+  '<label>수량<input type="number" id="units" min="1" max="10000" required value="1"></label>'+btn('quote','견적 추가')+
+  '<div id="quotes" aria-live="polite"></div></section>')
+}
+function planner(){
+ show('<section><h2>이번 주 나의 목표</h2><label>반복할 활동<input id="goal" required maxlength="64" placeholder="예시 · 점심 산책"></label>'+
+  btn('plan','7일 계획 만들기')+'<div id="week"></div></section>')
+}
+function start(){
+ if(k==='estimate')return estimate()
+ if(k==='planner')return planner()
+ if(store||['booking','school'].includes(k))browse();else practice()}
+document.addEventListener('click',e=>{
+ const id=e.target.id||''
+ if(/^item\d+$/.test(id))return detail(+id.slice(4))
+ if(/^remove\d+$/.test(id)){cart.splice(+id.slice(6),1);return basket()}
+ switch(id){
+ case 'quote':
+  if($('units').reportValidity()&&$('rate').reportValidity()){
+   const count=$('units').valueAsNumber, rate=$('rate').valueAsNumber
+   const record=document.createElement('p')
+   record.textContent=$('service').value+' · '+count+'건 × '+money(rate)+' = '+money(count*rate)
+   $('quotes').prepend(record)
+  }
+  break
+ case 'plan':
+  if($('goal').reportValidity()&&$('goal').value.trim()){
+   $('week').innerHTML='<h2>'+esc($('goal').value)+'</h2><progress max="7" value="0"></progress><p id="done">0 / 7일</p>'+
+     Array.from({length:7},(_,i)=>'<label><input style="width:auto" type="checkbox" id="day'+i+'"> '+(i+1)+'일차</label>').join('')
+   $('week').onchange=()=>{
+    const completed=$('week').querySelectorAll(':checked').length
+    $('week').querySelector('progress').value=completed
+    $('done').textContent=completed+' / 7일'
+   }
+  }
+  break
+ case 'home':home();break
+ case 'start':case 'again':stage=0;keyword='';start();break
+ case 'back':browse();break
+ case 'basket':basket();break
+ case 'continue':
+  if(store){cart.push(active);basket()}
+  else if(k==='school')show('<section><small>학습 활동</small><h2>'+esc(p.items[active])+'</h2><p>'+esc(p.features[active%p.features.length])+'</p><div class="note">핵심 개념을 직접 적용할 사례를 한 가지 적어 보세요.</div><textarea id="exercise" placeholder="학습 메모"></textarea>'+btn('complete','학습 완료')+'</section>')
+  else booking()
+  break
+ case 'complete':lesson.add(active);browse();break
+ case 'order':finish(cart.length+'개 모의 주문 완료');cart=[];break
+ case 'reserve':booking();break
+ case 'book':if($('date').reportValidity()&&$('alias').reportValidity()&&$('alias').value.trim())finish($('alias').value+' · '+$('date').value+' '+$('time').value+' 예약 예시');break
+ case 'analyze':analyze();break
+ case 'next':stage=(stage+1)%3;practice();break
+ case 'erase':answers=[];job='';stage=0;home();break
+ case 'dashboard':show('<h2>이번 체험 기록 · '+answers.length+'건</h2>'+answers.map(a=>'<section>'+esc(a.text)+'<p class="note">'+esc(a.advice)+'</p></section>').join('')+btn('next','계속하기')+' '+btn('erase','기록 삭제',false));break
+ }
+})
+home()
+</script></body></html>

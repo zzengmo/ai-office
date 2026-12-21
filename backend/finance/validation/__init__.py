@@ -8,5 +8,5 @@ def verify(data):
     if margin <= 0:
         if k is not None:
             raise ValueError("손익분기 고객 수는 null이어야 합니다.")
-    elif k is None or not (k - 1) * margin < fixed <= k * margin:
+    elif k is None or k != (fixed + margin - 1) // margin:
         raise ValueError("손익분기점 검산 실패")

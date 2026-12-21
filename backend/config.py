@@ -8,8 +8,6 @@ ROOT = Path(__file__).resolve().parent.parent
 def load_api_keys():
     file = ROOT / ".env"
     if not file.is_file():
-        file = ROOT / "AI_Jaemoo" / ".env"
-    if not file.is_file():
         return
     for line in file.read_text(encoding="utf-8-sig").splitlines():
         line = line.strip()

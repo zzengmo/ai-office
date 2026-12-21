@@ -9,9 +9,13 @@ const Demo = preload("res://Connection/Demo.gd")
 const SETTINGS := "user://office.cfg"
 var demo := Demo.new()
 var base_url := "http://127.0.0.1:8000"
-var mode := 0
-var review_required := false
-var server_mode := ""
+var mode := 2
+var server_kind := ""
+var desktop_live := false
+var desktop_root := ""
+var current_query := ""
+var development := {}
+var assessment: Variant = null
 var available := []
 var models := {}
 var id := ""
@@ -21,6 +25,7 @@ var progress := 0
 var tasks := {}
 var results := {}
 var usage := {}
+var finance_flow := {}
 var logs := []
 var last_id := 0
 var busy := false
@@ -44,7 +49,18 @@ func _ready() -> void:
 	timer.start(1.3)
 	load_models.call_deferred()
 
+func select_server(url: String) -> void:
+	mode = 2
+	base_url = url
+	available.clear()
+	models.clear()
+	server_kind = ""
+	clear()
+	await load_models()
+
 func configure(next_mode: int, url: String) -> void:
+	desktop_root = ""
+	desktop_live = false
 	mode = next_mode
 	base_url = url.strip_edges().trim_suffix("/")
 	var settings := ConfigFile.new()
@@ -53,19 +69,23 @@ func configure(next_mode: int, url: String) -> void:
 	settings.save(SETTINGS)
 	available.clear()
 	models.clear()
+	server_kind = ""
 	clear()
 	load_models()
 
 func clear() -> void:
 	generation += 1
 	id = ""
-	review_required = false
 	title = ""
 	status = ""
 	progress = 0
 	tasks.clear()
+	development = {}
+	assessment = null
+	current_query = ""
 	results.clear()
 	usage = {}
+	finance_flow = {}
 	logs.clear()
 	last_id = 0
 	busy = false
@@ -82,13 +102,12 @@ func request(route: String, body := {}, after := 0) -> Dictionary:
 	var path := "/projects/"+id+"/"+route
 	match route:
 		"models": path = "/models"
-		"news": path = "/news"
 		"list","new": path = "/projects"
 		"events": path += "?after_id=%d&limit=100" % after
 	var client := HTTPRequest.new()
 	add_child(client)
-	client.timeout = 12
-	var method := HTTPClient.METHOD_POST if body else HTTPClient.METHOD_GET
+	client.timeout = 600 if route.begins_with("development") or route == "finance/actuals" else 12
+	var method := HTTPClient.METHOD_POST if body or route == "retry" else HTTPClient.METHOD_GET
 	var code := client.request(base_url+path,["Content-Type: application/json"],method,JSON.stringify(body) if body else "")
 	if code != OK:
 		client.queue_free()
@@ -114,31 +133,39 @@ func failed(data: Dictionary, required: String) -> bool:
 func load_models() -> void:
 	var token := generation
 	var data := await request("models")
-	if token != generation or failed(data,"models"):
+	if token != generation:
 		return
-	server_mode = data.get("mode","")
+	if failed(data,"models"):
+		changed.emit()
+		return
+	models.clear()
 	available = data.models
+	if mode == 2 and data.get("live_path") == "/live" and base_url == "http://127.0.0.1:8000":
+		desktop_root = base_url
+		desktop_live = true
+	server_kind = "LIVE" if mode == 2 and available and available[0].get("availability","") == "available" else "DEMO"
 	if available.is_empty():
-		problem.emit("사용 가능한 모델이 없습니다.")
+		error = "사용 가능한 모델이 없습니다."
+		problem.emit(error)
+		changed.emit()
 		return
-	var default_id: String = available.front().model_id
-	for item in available:
-		if item.model_id == ("gpt-4o-mini" if server_mode=="live" else "gpt-6-luna"):
-			default_id = item.model_id
+	var default_id: String = "gpt-6-luna"
+	if not available.any(func(item): return item.model_id == default_id):
+		default_id = available[0].model_id
+		problem.emit("Luna 사용 불가 · 모델 설정에서 "+default_id+" 선택을 확인하세요.")
 	for role in Demo.KEYS.slice(0,4):
-		models[role] = {"model_id":default_id,"reasoning_effort":null}
+		var setting: Dictionary = available.filter(func(item): return item.model_id == default_id)[0]
+		var options: Array = setting.get("reasoning_efforts",[])
+		models[role] = {"model_id":default_id,"reasoning_effort":"low" if "low" in options else null}
 	error = ""
 	changed.emit()
 
-func start(prompt: String, news_id := "") -> void:
+func start(prompt: String) -> void:
 	if busy or prompt.is_empty() or models.is_empty():
 		return
 	clear()
 	title = prompt
-	var payload := {"prompt":prompt,"models":models.duplicate(true)}
-	if not news_id.is_empty():
-		payload["news_id"] = news_id
-	await submit("new",payload)
+	await submit("new",{"prompt":prompt,"models":models.duplicate(true)})
 
 func confirm(candidate: String, idea: String, customer: String, budget: Variant) -> void:
 	if busy or syncing or status != "awaiting_confirmation":
@@ -146,6 +173,19 @@ func confirm(candidate: String, idea: String, customer: String, budget: Variant)
 	title = idea
 	await submit("confirm",{"candidate_id":candidate,"selected_idea":idea,
 		"target_customer":customer if customer else null,"budget_krw":budget,"models":models.duplicate(true)})
+
+func approve_finance(choice: String, version: int) -> void:
+	var token := generation
+	while syncing and token == generation:
+		await get_tree().process_frame
+	if busy or token != generation or status != "awaiting_finance_approval":
+		return
+	await submit("finance/approve", {"choice":choice, "approval_version":version})
+
+func submit_actual(payload: Dictionary) -> void:
+	if busy or syncing or status != "completed":
+		return
+	await submit("finance/actuals", payload)
 
 func submit(route: String, payload: Dictionary) -> void:
 	var token := generation
@@ -159,7 +199,11 @@ func submit(route: String, payload: Dictionary) -> void:
 		changed.emit()
 		return
 	id = data.project_id
-	status = data.status
+	status = data.get("status","queued")
+	if route.begins_with("finance/"):
+		finance_flow = {}
+		for key in ["strategy","finance","marketing","report"]:
+			results.erase(key)
 	updated = ""
 	error = ""
 	changed.emit()
@@ -177,7 +221,7 @@ func restore(item: Dictionary) -> void:
 func poll() -> void:
 	if syncing or busy or id.is_empty():
 		return
-	if status in ["completed","failed","awaiting_confirmation"] and not restoring and not error and updated:
+	if (status in ["completed","awaiting_confirmation"] or (mode != 2 and status in ["failed","awaiting_finance_approval"])) and not restoring and not error and updated:
 		return
 	syncing = true
 	var token := generation
@@ -190,12 +234,20 @@ func sync_state(token: int) -> void:
 	var state := await request("status")
 	if token != generation or failed(state,"tasks"):
 		return
-	var was_waiting := review_required
-	review_required = state.get("review_required",false)
-	if (was_waiting and not review_required) or (status=="completed" and not results.has("report")):
-		results.erase("strategy")
-		results.erase("finance")
+	if status == "awaiting_finance_approval" and state.status != status:
+		finance_flow = {}
+		for key in ["finance","strategy","marketing","report"]:
+			results.erase(key)
+	var prior_dev: String = development.get("status","")
+	assessment = state.get("assessment")
+	development = state.get("development",{})
+	if prior_dev != "completed" and development.get("status") == "completed" and not restoring:
+		transferred.emit("marketing","development")
+		transferred.emit("development","report")
 	status = state.status
+	if mode == 2:
+		server_kind = state.get("project_mode",server_kind)
+	current_query = str(state.get("searching","")) if state.get("searching") else ""
 	progress = int(state.progress)
 	for task in state.tasks:
 		tasks[task.task_key] = task
@@ -210,6 +262,8 @@ func sync_state(token: int) -> void:
 				continue
 			last_id = int(item.event_id)
 			logs.append(item)
+			if item.event_type == "result_saved" and item.task_key:
+				results.erase(item.task_key)
 			if not restoring and item.event_type == "handoff" and item.source_task_key and item.task_key:
 				transferred.emit(item.source_task_key,item.task_key)
 		more = page.events.size() >= 100 and int(page.next_after_id) > before
@@ -221,6 +275,12 @@ func sync_state(token: int) -> void:
 			if token != generation or failed(result,"data"):
 				return
 			results[key] = result
+	if mode == 2 and results.has("finance") and finance_flow.is_empty():
+		var review := await request("finance/review")
+		if token != generation:
+			return
+		if review.has("flow"):
+			finance_flow = review.flow
 	var counts := await request("usage")
 	if token != generation or failed(counts,"usage"):
 		return

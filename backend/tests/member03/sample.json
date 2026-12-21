@@ -1,0 +1,216 @@
+{
+  "context": {
+    "project_id": "c1079851-2b82-4c26-9621-55eef755f595",
+    "input": {
+      "prompt": "취업 준비생에게 도움이 되는 사업",
+      "selected_idea": "대학생 모의 면접 서비스",
+      "target_customer": "취업 준비 대학생",
+      "budget_krw": null
+    },
+    "model_id": "offline-example",
+    "reasoning_effort": null,
+    "previous_results": {
+      "research": {
+        "summary": "연습 기회가 부족하다는 가설을 검토하는 예시",
+        "data": {
+          "business_name": "면접연습실",
+          "problem": "반복 연습 기회 부족",
+          "solution": "맞춤형 면접 질문과 답변 피드백",
+          "target_segments": [
+            "대학생"
+          ],
+          "market_findings": [],
+          "competitors": [],
+          "sources": [],
+          "limitations": [
+            "실제 검색을 하지 않은 시연 자료"
+          ]
+        }
+      }
+    }
+  },
+  "strategy": {
+    "value_proposition": "시간 제약 없이 직무별 모의 면접을 반복할 수 있다",
+    "customer_segments": [
+      "첫 면접을 앞둔 대학생"
+    ],
+    "revenue_model": "월 구독",
+    "swot": {
+      "strengths": [
+        "반복 연습 가능"
+      ],
+      "weaknesses": [
+        "피드백 품질 검증 필요"
+      ],
+      "opportunities": [
+        "대학 취업센터와 제휴 가능성"
+      ],
+      "threats": [
+        "무료 대체 서비스"
+      ]
+    },
+    "mvp_features": [
+      "직무별 질문",
+      "답변 피드백"
+    ],
+    "pricing_assumptions": {
+      "price_krw": 10000,
+      "monthly_customers": 100,
+      "basis": "검산용 가정. 월 1만 원에 100명이 결제하는 경우를 가정하며 실제 수요는 사전 예약으로 검증한다."
+    },
+    "risks": [
+      {
+        "risk": "낮은 유료 전환율",
+        "mitigation": "취업 동아리에서 체험 후 결제 의향을 조사한다."
+      }
+    ],
+    "source_ids": [],
+    "limitations": [
+      "검색 근거 없는 예시이며 실제 시장 전망이 아니다."
+    ]
+  },
+  "finance": {
+    "fixed_costs": [
+      {
+        "name": "server",
+        "amount_krw": 200000
+      },
+      {
+        "name": "marketing",
+        "amount_krw": 100000
+      }
+    ],
+    "variable_cost_per_customer_krw": 2000,
+    "assumptions": [
+      "시연용 월 서버비 20만 원, 홍보비 10만 원, 고객당 처리 비용 2천 원을 가정한다."
+    ],
+    "limitations": [
+      "인건비와 세금은 예시에서 제외했다."
+    ]
+  },
+  "demo_search": [
+    [
+      {
+        "url": "https://example.org/demo-a",
+        "title": "가상 A 요금표",
+        "content": "가상 A는 취준생에게 월 15000원에 질문을 무제한 제공한다. 직무 분류가 없다."
+      },
+      {
+        "url": "https://example.org/demo-b",
+        "title": "가상 B 안내",
+        "content": "가상 B는 대학생에게 무료 모의 면접을 월 1회 제공한다."
+      }
+    ],
+    [
+      {
+        "url": "https://example.org/demo-study",
+        "title": "가상 대학 인터뷰",
+        "content": "모의 조사에서 반복 연습 수요와 동아리 소개 의향이 확인됐다. 동아리 두 곳이 시험 운영을 제안했다."
+      }
+    ]
+  ],
+  "extended": {
+    "ratings": [
+      {
+        "axis": "시장 수요",
+        "score": 4,
+        "reason": "반복 연습 요청이 있었다. 실제 이용 빈도를 확인한다.",
+        "refs": [
+          "T3"
+        ]
+      },
+      {
+        "axis": "경쟁 우위",
+        "score": 3,
+        "reason": "직무별 질문은 차별점이지만 무료 대안도 있다.",
+        "refs": [
+          "T2"
+        ]
+      },
+      {
+        "axis": "수익화 가능성",
+        "score": 3,
+        "reason": "유료 대안이 있다. 우리 서비스의 결제 의향은 미확인이다.",
+        "refs": [
+          "T1"
+        ]
+      },
+      {
+        "axis": "실행 가능성",
+        "score": 4,
+        "reason": "동아리 시범 운영 제안이 있어 초기 실험이 가능하다.",
+        "refs": [
+          "T3"
+        ]
+      },
+      {
+        "axis": "성장 가능성",
+        "score": 3,
+        "reason": "소개 의향이 실제 재방문으로 이어지는지 확인한다.",
+        "refs": [
+          "T3"
+        ]
+      }
+    ],
+    "competitors": [
+      {
+        "name": "가상 A",
+        "target": "취업 준비생",
+        "price": "월 15,000원",
+        "strength": "무제한 질문",
+        "gap": "직무 분류 없음",
+        "response": "직무별 질문 묶음 제공",
+        "refs": [
+          "T1"
+        ]
+      },
+      {
+        "name": "가상 B",
+        "target": "대학생",
+        "price": "무료",
+        "strength": "진입 부담이 낮음",
+        "gap": "월 1회 제한",
+        "response": "반복 연습 제공",
+        "refs": [
+          "T2"
+        ]
+      }
+    ],
+    "risks": [
+      {
+        "risk": "무료 이용에 그침",
+        "likelihood": "높음",
+        "impact": "높음",
+        "signal": "체험 20명 중 결제 2명 미만",
+        "mitigation": "가격과 무료 체험 범위를 따로 실험한다."
+      },
+      {
+        "risk": "피드백 신뢰 하락",
+        "likelihood": "중간",
+        "impact": "높음",
+        "signal": "답변 10건 중 오류 2건 이상",
+        "mitigation": "직무별 평가표로 검토하고 오류 유형을 수정한다."
+      }
+    ],
+    "roadmap": [
+      {
+        "day": 30,
+        "goal": "수요 검증",
+        "action": "대학생 15명 인터뷰",
+        "criterion": "8명 이상 반복 연습 요청"
+      },
+      {
+        "day": 60,
+        "goal": "시제품 검증",
+        "action": "직무 2종으로 20명 체험",
+        "criterion": "10명 이상 두 번째 연습 완료"
+      },
+      {
+        "day": 90,
+        "goal": "유료 전환 검증",
+        "action": "월 1만 원 상품 제안",
+        "criterion": "20명 중 2명 이상 결제, 미달 시 가격 재검토"
+      }
+    ]
+  }
+}

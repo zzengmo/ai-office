@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>별빛 도감</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 14px;background:radial-gradient(ellipse at top,#493982,#151736 73%);color:#fbf8ff;font:600 16px/1.5 "Malgun Gothic",sans-serif}
+main{width:min(100%,520px);text-align:center}
+h1{margin:0;font-size:36px;letter-spacing:3px}
+p{color:#d2cbf9;margin:6px 0 20px}
+#orb{display:grid;place-items:center;width:166px;height:166px;border-radius:50%;background:radial-gradient(circle at 35% 20%,#fff,#bc94f9 36%,#58329f 75%);margin:30px auto 20px;box-shadow:inset 0 0 0 5px #fff6,0 0 56px #e5acff78;font-size:78px}
+#result{display:block;margin:16px 0;font-size:20px;color:#ffe99c}
+button{background:#ffde89;color:#352240;border:0;font:inherit;font-size:18px;border-radius:16px;box-shadow:0 5px #bc7953;cursor:pointer;width:90%;padding:14px}
+button:active{transform:translateY(3px)}
+#book{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:12px 0 20px}
+article{background:#15142d91;border:1px solid #514775;border-radius:15px;padding:12px 0;color:#998cb5;font-size:13px}
+article b{display:block;font-size:30px}
+.unlocked{color:#fff;background:#473d76;border-color:#a497d4}
+header{display:flex;justify-content:space-between;margin:34px 0 0}
+small{color:#beb7e1}
+</style></head>
+<body><main>
+<h1>별빛 도감</h1><p id="topic"></p>
+<div id="orb">✦</div>
+<output id="result">여덟 개의 별을 모아 보세요</output>
+<button id="start">무료 뽑기</button>
+<header><span>나의 별 <b id="count">0</b> / 8</span><span>총 <b id="draws">0</b>회</span></header>
+<div id="book"></div>
+<small>매회 각 12.5% · 중복 가능 · 이번 플레이 동안만 기록</small>
+</main>
+<script>
+const project=__PROJECT__
+const $=id=>document.getElementById(id)
+const stars=['🌙','🪐','☀️','⭐','☄️','🌎','🌌','💫']
+const names=['초승달','토성','태양','북극성','혜성','지구','은하수','유성']
+const counts=Array(stars.length).fill(0)
+function home(){
+ $('topic').textContent=project.name
+ $('book').replaceChildren()
+ counts.forEach((count,i)=>{
+  const tile=document.createElement('article')
+  const icon=document.createElement('b')
+  if(count)tile.className='unlocked'
+  icon.textContent=count?stars[i]:'?'
+  tile.append(icon,count?names[i]+' ×'+count:'미발견')
+  $('book').append(tile)
+ })
+ $('count').textContent=counts.filter(Boolean).length
+ $('draws').textContent=counts.reduce((a,b)=>a+b,0)
+}
+$('start').onclick=()=>{
+ const i=Math.floor(Math.random()*stars.length)
+ const first=counts[i]++===0
+ $('orb').textContent=stars[i]
+ $('orb').animate([{transform:'scale(.68) rotate(-35deg)'},{transform:'scale(1)'}],350)
+ $('result').textContent=first&&counts.every(Boolean)?'도감 완성!':names[i]+(first?' · 첫 발견!':' · '+counts[i]+'개 보유')
+ home()
+}
+home()
+</script></body></html>

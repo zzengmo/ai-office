@@ -18,6 +18,7 @@ class Pricing(Record):
 class Risk(Record):
     risk: Text
     mitigation: Text
+    source_ids: list[Text] = Field(default_factory=list)
 
 
 class SWOT(Record):

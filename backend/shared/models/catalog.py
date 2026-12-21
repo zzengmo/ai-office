@@ -1,7 +1,6 @@
 """Planning model catalog. Account availability is deliberately not assumed."""
 
 MODEL_CATALOG = [
-    {"model_id":"gpt-4o-mini", "label":"GPT-4o mini", "reasoning_efforts":[]},
     {
         "model_id": "gpt-6-luna",
         "label": "GPT-6 Luna",

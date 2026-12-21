@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI OFFICE · 프로젝트</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f8;color:#19293d;font:16px/1.6 "Malgun Gothic",sans-serif}
+header{background:#1d263e;color:white;padding:20px 6vw;display:flex;justify-content:space-between;align-items:center}
+strong{letter-spacing:.09em}strong span{color:#79e7d0}
+main{max-width:1030px;margin:42px auto;padding:0 20px}
+section,form{border:1px solid #dae2eb;border-radius:16px;padding:24px;margin:18px 0;background:white}
+h1,h2,p{margin:0 0 14px}h1{font-size:26px}h2{font-size:20px}
+input,button,select,a{font:inherit;border-radius:8px;padding:12px;border:1px solid #c6d2de}
+input:not([type=checkbox]),select{width:100%;margin:6px 0 14px}
+button,a{display:inline-block;background:#087a68;color:white;text-decoration:none;cursor:pointer;border:0}
+button:disabled{opacity:.5;cursor:wait}a{padding:7px 13px;font-size:14px}
+label{display:block;overflow-wrap:anywhere}small{color:#54667b}
+article{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;padding:16px 0;border-top:1px solid #e6ecf1}
+article input{accent-color:#087a68;width:17px;height:17px;margin-right:12px;vertical-align:middle}
+#alert{color:#ae3943}#comparison{overflow:auto}table{border-collapse:collapse;width:100%}
+th,td{text-align:right;padding:12px;border-bottom:1px solid #dde6eb;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;min-width:170px;white-space:normal}
+@media(max-width:560px){main{margin:18px auto;padding:0 12px}section,form{padding:16px}article{grid-template-columns:1fr}}
+</style>
+<header><strong>AI <span>OFFICE</span></strong><span id="mode"></span></header>
+<main>
+<p id="alert" role="alert"></p>
+<form id="start">
+<h1>어떤 사업을 준비하고 있나요?</h1>
+<input id="prompt" aria-label="사업 아이디어" required maxlength="1000" placeholder="예) 대학생의 첫 면접을 돕는 서비스">
+<button>아이디어 탐색</button>
+</form>
+<form id="choose" hidden>
+<h1>사업 방향 확정</h1>
+<label>후보<select id="candidates"></select></label><p id="reason"></p>
+<label>사업 주제<input id="idea" required maxlength="300"></label>
+<label>대상 고객<input id="customer" maxlength="300"></label>
+<label>초기 예산 (원)<input id="budget" inputmode="numeric" placeholder="선택 사항"></label>
+<button>분석 시작</button>
+</form>
+<section><h2>최근 프로젝트</h2><p><small>완료한 프로젝트를 선택하면 예상 손익을 비교할 수 있어요.</small></p>
+<div id="comparison"></div><div id="list"></div></section>
+</main>
+<script>
+const field=id=>document.getElementById(id)
+const selected=new Map()
+const chooseId=new URLSearchParams(location.search).get('choose')
+const root=location.pathname.replace(/\/$/,'')
+const project=id=>root+'/projects/'+encodeURIComponent(id)
+const states={completed:'완료',failed:'중단',awaiting_confirmation:'후보 선택',awaiting_finance_approval:'재무 승인',queued:'대기',discovering:'탐색 중',running:'분석 중'}
+function create(parent,tag,text){
+ const el=document.createElement(tag)
+ el.textContent=text
+ parent.append(el)
+ return el
+}
+async function request(url,body){
+ const response=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})
+ const payload=await response.json()
+ if(!response.ok)throw Error(typeof payload.detail==='string'?payload.detail:'입력값을 확인해 주세요.')
+ return payload
+}
+function showError(error){field('alert').textContent=error.message}
+function submit(form,action){
+ field(form).onsubmit=async event=>{
+  event.preventDefault()
+  const button=event.target.querySelector('button')
+  button.disabled=true
+  try{
+   const response=await action()
+   location.href=project(response.project_id)+'/desk'
+  }catch(error){showError(error);button.disabled=false}
+ }
+}
+function compare(){
+ field('comparison').replaceChildren()
+ if(!selected.size)return
+ const table=create(field('comparison'),'table','')
+ const heading=table.insertRow()
+ for(const text of ['주제','월 매출','월 비용','월 손익','손익분기 고객'])create(heading,'th',text)
+ for(const [name,finance] of selected.values()){
+  const row=table.insertRow()
+  create(row,'td',name)
+  for(const key of ['revenue_krw','cost_krw','profit_krw','break_even_customers']){
+   const value=finance[key]
+   create(row,'td',value==null?'산정 불가':value.toLocaleString('ko-KR')+(key==='break_even_customers'?'명':'원'))
+  }
+ }
+}
+async function load(){
+ const {mode}=await request(root+'/health')
+ field('mode').textContent=mode==='live'?'LIVE · 분석 시 API 비용 발생':'DEMO · 예시 데이터'
+ submit('start',()=>request(root+'/projects',{prompt:field('prompt').value.trim()}))
+ const {projects}=await request(root+'/projects')
+ if(!projects.length)create(field('list'),'p','첫 아이디어를 입력하면 이곳에 저장됩니다.')
+ for(const item of projects){
+  const id=item.project_id, name=item.selected_idea||item.prompt
+  const article=create(field('list'),'article','')
+  const label=create(article,'label','')
+  if(item.status==='completed'){
+   const input=create(label,'input','')
+   input.type='checkbox'
+   input.onchange=async()=>{
+    input.disabled=true
+    try{
+     if(input.checked)selected.set(id,[name,(await request(project(id)+'/results/finance')).data])
+     else selected.delete(id)
+     compare()
+    }catch(error){input.checked=false;showError(error)}finally{input.disabled=false}
+   }
+  }
+  label.append(name)
+  if(item.prompt&&item.prompt!==name){
+   create(label,'br','')
+   create(label,'small','원래 질문 · '+item.prompt)
+  }
+  create(label,'br','')
+  create(label,'small',item.created_at.slice(0,10)+' · '+states[item.status])
+  const links=create(article,'div','')
+  if(item.prompt){
+   const reuse=create(links,'button','원문 사용')
+   reuse.onclick=()=>{
+    field('start').hidden=false
+    field('choose').hidden=true
+    field('prompt').value=item.prompt
+    field('prompt').focus()
+   }
+  }
+  create(links,'a',item.status==='awaiting_confirmation'?'후보 선택':'열기').href=item.status==='awaiting_confirmation'?root+'/?choose='+encodeURIComponent(id):project(id)+'/desk'
+ }
+ if(!chooseId)return
+ const {data}=await request(project(chooseId)+'/results/discover')
+ field('start').hidden=true
+ field('choose').hidden=false
+ const options=field('candidates')
+ for(const c of data.candidates)options.add(new Option(c.title,c.candidate_id))
+ options.onchange=()=>{
+  const candidate=data.candidates[options.selectedIndex]
+  field('idea').value=candidate.title
+  field('customer').value=candidate.target_customer
+  field('reason').textContent=candidate.reason
+ }
+ options.onchange()
+ const budget=field('budget')
+ budget.onpaste=event=>{
+  const text=event.clipboardData.getData('text').trim()
+  if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text)){
+   event.preventDefault()
+   field('alert').textContent='정수 또는 천 단위로 구분된 금액을 붙여 넣으세요.'
+  }
+ }
+ budget.onkeydown=e=>{
+  const at=budget.selectionStart
+  if(at!==budget.selectionEnd)return
+  if(e.key==='Backspace'&&budget.value[at-1]===',')budget.setSelectionRange(at-1,at-1)
+  if(e.key==='Delete'&&budget.value[at]===',')budget.setSelectionRange(at+1,at+1)
+ }
+ budget.oninput=()=>{
+  field('alert').textContent=''
+  const at=budget.selectionStart
+  const right=budget.value.slice(at).replaceAll(',','').length
+  const digits=budget.value.replaceAll(',','')
+  if(!/^\d{1,15}$/.test(digits))return
+  budget.value=Number(digits).toLocaleString('ko-KR')
+  let pos=budget.value.length,left=right
+  while(pos&&left)if(budget.value[--pos]!==',')left--
+  budget.setSelectionRange(pos,pos)
+ }
+ submit('choose',()=>{
+  const raw=budget.value.replaceAll(',','')
+  if(!/^\d{0,15}$/.test(raw)||!field('idea').value.trim())throw Error('사업 주제와 15자리 이내의 원 단위 예산을 확인하세요.')
+  return request(project(chooseId)+'/confirm',{candidate_id:options.value,selected_idea:field('idea').value.trim(),
+    target_customer:field('customer').value.trim()||null,budget_krw:raw?Number(raw):null})
+ })
+}
+load().catch(showError)
+</script>
+</html>

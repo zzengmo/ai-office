@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>꼬리부터 붕어빵</title>
+<style>
+*{box-sizing:border-box}
+body{--cocoa:#482821;--toast:#f3b953;margin:0;color:var(--cocoa);font:700 16px/1.4 "Malgun Gothic",sans-serif;
+background:radial-gradient(ellipse at center bottom,#548193,transparent 70%),linear-gradient(#15243e,#334967);
+min-height:100vh;display:grid;place-items:center;padding:24px 14px;isolation:isolate}
+#night{position:fixed;inset:0;z-index:-1;width:100%;height:100%;pointer-events:none}
+main{width:min(100%,580px);min-width:0;border-radius:28px 28px 18px 18px;background:#ffe9bd;
+box-shadow:0 9px #9f5737,0 19px #582f27,0 40px 75px #0b172acc;position:relative;border:4px solid #512b27}
+.awning{height:46px;background:repeating-linear-gradient(90deg,#cb4934 0 8.333%,#fff3cd 8.333% 16.666%);
+border-radius:23px 23px 8px 8px;box-shadow:0 5px #a9533e; border-bottom:4px solid #6c382929}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:18px 5% 12px}
+h1{font-size:clamp(22px,5.8vw,34px);letter-spacing:-2px;margin:0;font-weight:1000}
+h1 b{color:#b93c2e}
+#best{display:block;font-size:13px;text-align:right}
+#clock{font:bold 25px/1.2 monospace;color:#b53d25}
+.info{display:flex;justify-content:space-between;background:#fff8df;padding:11px 16px;border-radius:14px;
+margin:0 5% 14px;align-items:center;box-shadow:0 3px #d9ae72;font-size:clamp(13px,3.6vw,16px)}
+#order{color:#ac3525}#points{font:bold 23px monospace}
+#combo{font-size:13px;color:#80542d}
+#pans{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:#434451;border:4px solid #312633;
+border-radius:20px;padding:12px;margin:0 4%;box-shadow:inset 0 4px #656574,0 6px #221d29,0 10px #cc8b50}
+button{cursor:pointer;font:inherit;touch-action:manipulation;border:0;color:inherit}
+button:focus-visible{outline:4px solid #59d5ff;outline-offset:3px}
+button:disabled{cursor:default}
+.pan{border-radius:15px;background:#292833;box-shadow:inset 0 4px #1e1c29,0 2px #686574;
+color:#fff3c9;position:relative;min-width:0;padding:2px 6px 9px;transition:transform .14s}
+.pan:enabled:active,#start:active{transform:translateY(3px)}
+.pan canvas{width:100%;max-height:138px;display:block;object-fit:contain}
+.pan span{font-size:14px}
+.pan i{display:block;width:90%;height:5px;margin:5px auto 0;border-radius:8px;background:#54505c;overflow:hidden}
+.pan em{display:block;height:100%;background:#ffb647;transform-origin:left;transform:scaleX(0)}
+.pan[data-step=flip],.pan[data-step=serve]{background:#285247;color:#91ffd3;box-shadow:inset 0 0 0 2px #69dfac}
+.pan[data-step=burn]{background:#612d35;color:#ffacab}
+.fillings{display:flex;align-items:center;justify-content:center;gap:12px;margin:25px 0 10px}
+.fillings button{padding:8px 18px;border:2px solid #c7965a;background:#fffae7;border-radius:21px;font-size:15px}
+.fillings button[aria-pressed=true]{background:#5c3028;color:white;border-color:#5c3028;box-shadow:0 3px #c1824d}
+#tip{text-align:center;font-size:14px;padding:6px 8px 14px;margin:0}
+dialog{color:var(--cocoa);text-align:center;width:min(90%,420px);border:4px solid #562c24;border-radius:24px;background:#fff4d5;padding:20px 22px 26px;box-shadow:0 7px #c37b46,0 18px 44px #1c0e2477}
+dialog::backdrop{background:#0d132a85}
+#mascot{width:178px;display:block;margin:auto;transform:rotate(-10deg)}
+h2{font-size:28px;margin:0 0 10px;letter-spacing:-1px}
+dialog p{font-size:15px;line-height:1.85;margin:0 auto 18px}
+#start{color:white;background:#bf4029;padding:13px 28px;width:90%;font-size:19px;
+border-radius:16px;box-shadow:0 5px #783324}
+@media(max-height:790px){.pan canvas{max-height:14vh}.awning{height:30px}header{padding:12px 5% 9px}.fillings{margin-top:19px}body{padding-top:10px}}
+</style>
+</head>
+<body>
+<canvas id="night" aria-hidden="true"></canvas>
+<main>
+<div class="awning"></div>
+<header><h1>꼬리부터 <b>붕어빵</b></h1><div><div id="clock">60초</div><span id="best"></span></div></header>
+<div class="info"><div>다음 주문　<strong id="order">팥</strong></div><div id="combo">연속 0개</div><div><b id="points">0</b> 점</div></div>
+<div id="pans"></div>
+<div class="fillings"><span>속 선택</span><button id="fill0">🫘 팥</button><button id="fill1">🍮 슈크림</button></div>
+<p id="tip" role="status">붕어빵 틀을 눌러 반죽을 부으세요.</p>
+</main>
+<dialog id="welcome">
+<canvas id="mascot" width="440" height="240"></canvas>
+<h2 id="headline"></h2><p id="guide"></p>
+<button id="start">장사 시작</button>
+</dialog>
+<script>
+const project=__PROJECT__
+const $=id=>document.getElementById(id)
+document.title=project.name
+const colors={
+ empty:['#343441','#484857','#191823'], dough:['#ffe7ab','#fff7ce','#cc9450'],
+ baking:['#eba146','#ffcf67','#9b4b20'], gold:['#ce6529','#ffb737','#853421'],
+ burnt:['#562e25','#9b5440','#2e1b1b']
+}
+function fish(canvas,style,flavor){
+ const ctx=canvas.getContext('2d')
+ ctx.clearRect(0,0,440,240)
+ const [base,light,edge]=colors[style]
+ const gradient=ctx.createLinearGradient(0,30,0,214)
+ gradient.addColorStop(0,light)
+ gradient.addColorStop(1,base)
+ ctx.lineJoin='round'
+ ctx.lineCap='round'
+ ctx.strokeStyle=edge
+ ctx.lineWidth=10
+ ctx.fillStyle=gradient
+ const shape=new Path2D('M 315 91 Q 360 25 405 48 Q 392 94 370 118 Q 398 146 407 194 Q 355 204 310 152 Q 269 193 218 193 Q 188 222 154 210 L 159 193 C 70 187 15 133 49 91 Q 75 47 155 46 Q 189 9 247 25 L 234 47 Q 280 57 315 91 Z')
+ ctx.fill(shape)
+ ctx.stroke(shape)
+ ctx.lineWidth=6
+ for(let x=207;x<310;x+=33){
+  const rows=x>266?2:3
+  for(let n=0;n<rows;n++){
+   ctx.beginPath()
+   ctx.arc(x,121+(n-(rows-1)/2)*34,16,-1.25,1.25)
+   ctx.stroke()
+  }
+ }
+ function line(d){ctx.stroke(new Path2D(d))}
+ line('M 156 66 Q 209 121 152 174 M 341 104 L 373 76 M 341 136 L 374 165')
+ ctx.beginPath()
+ ctx.arc(104,101,12,0,Math.PI*2)
+ ctx.fillStyle=edge
+ ctx.fill()
+ line('M 78 135 Q 92 154 115 134')
+ if(style!=='empty'){
+  ctx.fillStyle='#ffffff'
+  ctx.beginPath();ctx.arc(108,97,4,0,Math.PI*2);ctx.fill()
+  ctx.fillStyle='#ea7655'
+  ctx.beginPath();ctx.ellipse(129,124,14,8,0,0,Math.PI*2);ctx.fill()
+ }
+ if(flavor!==null){
+  ctx.fillStyle=flavor===0?'#813843':'#fff1a0'
+  ctx.beginPath();ctx.ellipse(238,120,47,25,0,0,Math.PI*2);ctx.fill();ctx.stroke()
+ }
+}
+function sky(){
+ const canvas=$('night'),ctx=canvas.getContext('2d')
+ canvas.width=innerWidth;canvas.height=innerHeight
+ for(let i=0;i<innerWidth;i+=60){
+  const h=80+100*(1+Math.sin(i*.16))
+  ctx.fillStyle='#203351';ctx.fillRect(i,innerHeight-h,59,h)
+  for(let y=innerHeight-h+14;y<innerHeight;y+=26){
+   for(let x=i+9;x<i+52;x+=18){
+    ctx.fillStyle=Math.sin(x+y)>.35?'#ffd58e':'#385376'
+    ctx.fillRect(x,y,9,12)
+   }
+  }
+ }
+ ctx.fillStyle='#fffbde'
+ ctx.beginPath();ctx.arc(innerWidth*.83,innerHeight*.15,42,0,Math.PI*2);ctx.fill()
+ for(let i=1;i<=170;i++){
+  ctx.fillStyle=i%3?'#f8fbff88':'#ffffff'
+  ctx.beginPath();ctx.arc((i*181.7)%innerWidth,(i*i*55.3)%innerHeight,i%3+1,0,Math.PI*2);ctx.fill()
+ }
+}
+window.addEventListener('resize',sky)
+sky()
+const flavors=['팥','슈크림']
+const steps={
+ empty:['반죽 붓기','empty'],fill:['속 넣기','dough'],first:['굽는 중','baking'],
+ flip:['뒤집기!','gold'],second:['굽는 중','baking'],serve:['판매하기!','gold'],burn:['탔어요 · 치우기','burnt']
+}
+const pans=[]
+let selected=0,order=0,score=0,combo=0,end=0,playing=false,best=0,served=0
+const record='fish-v1-'+project.name
+try{best=Number(localStorage.getItem(record))||0}catch{}
+function choose(index){
+ selected=index
+ for(let i=0;i<2;i++)$('fill'+i).setAttribute('aria-pressed',String(i===index))
+}
+function updateScore(){
+ $('points').textContent=score
+ $('combo').textContent='연속 '+combo+'개'
+ $('order').textContent=flavors[order]
+ $('best').textContent='최고 '+best+'점'
+}
+function show(pan,step,now){
+ pan.step=step
+ pan.since=now
+ pan.el.dataset.step=step
+ if(step==='empty')pan.flavor=null
+ pan.label.textContent=(pan.flavor===null?'':flavors[pan.flavor]+' · ')+steps[step][0]
+ pan.bar.style.transform='scaleX(0)'
+ fish(pan.canvas,steps[step][1],step==='first'?pan.flavor:null)
+}
+function advance(pan,now){
+ const elapsed=now-pan.since
+ const cooking=pan.step==='first'||pan.step==='second'
+ if(!cooking&&pan.step!=='flip'&&pan.step!=='serve')return
+ if(cooking&&elapsed>=1550){
+  show(pan,pan.step==='first'?'flip':'serve',pan.since+1550)
+  return advance(pan,now)
+ }
+ if(!cooking&&elapsed>=3200){
+  show(pan,'burn',now)
+  combo=0
+  updateScore()
+  return
+ }
+ pan.bar.style.transform='scaleX('+(cooking?elapsed/1550:1-elapsed/3200)+')'
+}
+function press(pan){
+ const now=performance.now()
+ if(!playing||now>=end)return
+ advance(pan,now)
+ switch(pan.step){
+  case 'empty':
+   show(pan,'fill',now)
+   $('tip').textContent='속을 고르고 같은 틀을 한 번 더 누르세요.'
+   break
+  case 'fill':
+   pan.flavor=selected
+   show(pan,'first',now)
+   $('tip').textContent='초록색일 때 눌러요. 옆 틀도 같이 구울 수 있어요!'
+   break
+  case 'flip':
+   show(pan,'second',now)
+   $('tip').textContent='한 번 더 초록색이 되면 판매하세요.'
+   break
+  case 'serve':{
+   const match=pan.flavor===order
+   combo=match?combo+1:0
+   const gain=match?100+Math.min(combo-1,10)*10:25
+   served++
+   score+=gain
+   $('tip').textContent=(match?'주문 성공!':'다른 손님에게 판매')+' +'+gain+'점'
+   if(match)order=Math.random()<.5?0:1
+   show(pan,'empty',now)
+   updateScore()
+   break
+  }
+  case 'burn':show(pan,'empty',now);break
+ }
+}
+function frame(now){
+ if(!playing)return
+ $('clock').textContent=Math.max(0,Math.ceil((end-now)/1000))+'초'
+ if(now>=end){
+  playing=false
+  best=Math.max(best,score)
+  try{localStorage.setItem(record,best)}catch{}
+  updateScore()
+  home(true)
+  return
+ }
+ for(const pan of pans)advance(pan,now)
+ requestAnimationFrame(frame)
+}
+function home(finished=false){
+ $('headline').textContent=finished?'오늘 장사 끝!':'꼬리부터 붕어빵'
+ $('guide').textContent=finished?served+'개 판매 · '+score+'점 · 최고 '+best+'점':
+ '60초 동안 주문에 맞춰 구워 보세요. 틀을 눌러 반죽과 속을 채우고, 초록색이 되면 뒤집고 한 번 더 익혀 판매하세요!'
+ $('start').textContent=finished?'다시 도전':'장사 시작'
+ $('welcome').showModal()
+}
+for(let i=0;i<4;i++){
+ const el=document.createElement('button')
+ el.className='pan'
+ el.id='pan'+i
+ el.innerHTML='<canvas width="440" height="240"></canvas><span></span><i><em></em></i>'
+ $('pans').append(el)
+ const pan={el,canvas:el.querySelector('canvas'),label:el.querySelector('span'),bar:el.querySelector('em')}
+ show(pan,'empty',0)
+ el.onclick=()=>press(pan)
+ pans.push(pan)
+}
+$('welcome').oncancel=e=>e.preventDefault()
+$('fill0').onclick=()=>choose(0)
+$('fill1').onclick=()=>choose(1)
+$('start').onclick=()=>{
+ $('welcome').close()
+ score=combo=served=order=0
+ choose(0)
+ updateScore()
+ for(const pan of pans)show(pan,'empty',0)
+ $('tip').textContent='틀을 눌러 반죽을 부으세요.'
+ end=performance.now()+60000
+ playing=true
+ requestAnimationFrame(frame)
+}
+choose(0)
+updateScore()
+fish($('mascot'),'gold',null)
+home()
+</script>
+</body>
+</html>

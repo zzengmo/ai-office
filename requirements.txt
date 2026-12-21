@@ -6,3 +6,4 @@ langchain==1.7.0
 langchain-openai==1.8.11
 pydantic==2.14.4
 httpx
+-r backend/requirements.txt

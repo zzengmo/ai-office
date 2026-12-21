@@ -1,0 +1,413 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI OFFICE · 창업 검토실</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f6;color:#202e41;font:15px/1.65 "Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}nav{background:#1e243d;color:white;width:228px;position:fixed;inset:0 auto 0 0;padding:36px 20px;overflow:auto}strong.logo{letter-spacing:2px;font-size:19px;display:block;margin:0 10px 34px}nav a{display:block;padding:10px 14px;color:#c9d2eb;border-radius:7px;font-weight:600;margin:3px 0}nav a.active,nav a:hover{color:#9ef7da;background:#313e57}nav small{color:#94a7c5;margin:20px 12px 8px;display:block}a{color:#076e68;text-decoration:none}a:hover{text-decoration:underline}main{margin-left:228px;padding:0 4vw 80px;max-width:1460px}header,.line,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{min-height:78px;border-bottom:1px solid #d3dde4;color:#536782;font-size:14px}h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(24px,2.3vw,34px);line-height:1.38;letter-spacing:-1px;margin-top:26px}h2{font-size:21px;margin:28px 0 10px;letter-spacing:-.5px}h3{font-size:17px}small,.muted{font-size:13px;color:#586b7c}section,.panel{background:white;border:1px solid #dfe6ea;border-radius:12px;padding:22px 26px;margin-bottom:16px}section h2:first-child{margin-top:0}.lead{background:#22324b;color:white;border-radius:12px;padding:24px 28px;margin:22px 0}.lead small{color:#92edce}.lead h2{margin:4px 0}.lead p{color:#d2dced}.grid,.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:14px}.grid>*{min-width:0}.stat{font-size:23px;font-weight:700;display:block;letter-spacing:-.7px}.ok,.num{color:#057364}.bad{color:#ae382c}.num{font-size:14px;letter-spacing:1px;margin-right:12px}.row{padding:14px 0;border-bottom:1px solid #e4e9ee}.row:last-child{border:0}p:last-child{margin-bottom:0}button,.btn,select,input{font:inherit;border-radius:7px;padding:9px 14px;border:1px solid #bbcbd4;background:white;color:#243951;cursor:pointer;font-weight:600}input{width:100%;cursor:text;margin:4px 0;text-align:right;font-variant-numeric:tabular-nums}input[type=checkbox]{width:20px;height:20px;vertical-align:middle;margin-right:10px;accent-color:#097565;cursor:pointer}button:hover,.btn:hover{border-color:#078478;color:#05665c}.primary,.primary:hover{color:white;background:#077467;border-color:#077467}.lead .btn{display:inline-block;margin-top:8px}.ref{background:#e1f5ef;color:#046a5b;padding:2px 6px;margin:0 2px;border-radius:4px;display:inline-block;font:bold 13px/1.6 sans-serif}button:disabled{opacity:.55;cursor:wait}summary{cursor:pointer;font-weight:600;color:#215975}details{padding:9px 0}details[open] summary{margin-bottom:10px}table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}td,th{vertical-align:top;padding:12px 9px;border-bottom:1px solid #dfe5ed}th{font-weight:600;color:#52667a;background:#f1f5f8}.money td,.money th{text-align:right;font-variant-numeric:tabular-nums}.highlight{background:#e5f6f1}.bar{height:9px;background:#e3e9f1;border-radius:4px;overflow:hidden;margin:6px 0 10px}.bar i{display:block;height:100%;background:#158c79}.warn{padding:12px 16px;border-left:3px solid #ce913f;background:#fff6e8;color:#764318;margin:12px 0}.scroll{overflow:auto}#error{position:sticky;top:0;background:#ffe1da;padding:12px;z-index:4}#error:empty{display:none}aside{position:fixed;right:0;top:0;height:100%;width:min(510px,100%);background:white;padding:28px;overflow:auto;box-shadow:-6px 0 32px #12243a33;z-index:5}aside button{float:right}blockquote{margin:14px 0;padding:18px;background:#f4f7fa;white-space:pre-line}svg{width:100%;max-height:205px}label{font-size:14px}label small{display:block}.print{display:none}.source{padding:14px 0;border-bottom:1px solid #dde6eb}.note{background:#edf4f8;border-radius:6px;padding:14px;margin:12px 0}.sticky{position:sticky;bottom:10px;box-shadow:0 4px 20px #182b4222}.wrap{white-space:pre-wrap}.wide{grid-column:1/-1}
+@media(max-width:850px){nav{position:static;width:auto;display:flex;white-space:nowrap;padding:8px}nav small,strong.logo{display:none}main{margin:0;padding:0 14px 40px}section,.panel{padding:16px}.fields{grid-template-columns:1fr 1fr}.sticky{position:static}header{min-height:60px}}
+@page{size:A4;margin:17mm 15mm 19mm;@bottom-left{content:"AI OFFICE    /    BUSINESS PLAN";font:9pt sans-serif;color:#516475}@bottom-right{content:counter(page)"   /   "counter(pages);font:9pt sans-serif}}
+@media print{nav,header,aside,#error,.screen,button{display:none!important}.print{display:block}body,main{margin:0;padding:0;background:white;font-size:10pt;line-height:1.55;print-color-adjust:exact}section,.panel,.lead{padding:0;margin:0 0 4mm;border:0;border-radius:0;background:white;color:#182b42}.lead p,.lead small{color:#324963}h1{font-size:21pt;margin:0 0 4mm}h2{font-size:15pt;border-top:1pt solid #168679;padding-top:3mm;margin:5mm 0 3mm}h3{font-size:11pt}h1,h2,h3,summary{break-after:avoid}tr,.row,.stat,.source,.note,.chart,.grid,.warn,p{break-inside:avoid}.grid{grid-template-columns:repeat(3,1fr)}.stat{font-size:14pt}.scroll{overflow:visible}table{font-size:9pt;table-layout:fixed}td,th,.row,.source{padding:2mm}thead{display:table-header-group}small,.muted,.ref,.num{font-size:8.5pt}.ref{padding:0 2px}.source a{font-size:8pt}.source{break-inside:avoid}.warn,.note{padding:2mm}svg{height:38mm}}
+#shortTitle,#shortLines{font:inherit;text-align:left;background:#f9fbfc;border:1px solid #bdcbd8;border-radius:10px;color:#182b42;line-height:1.65}
+#shortTitle{margin:6px 0 16px}
+#shortLines{margin:8px 0;resize:vertical}
+#shorts video{display:block;margin-bottom:14px}
+#shorts section{min-width:0}
+#shorts button,#shorts .btn{margin:5px 4px 5px 0}
+#shorts button:disabled{opacity:.6;cursor:wait}
+</style>
+<nav id="nav"></nav><main><div id="error" role="alert"></div><header id="head"></header><div id="view">저장된 프로젝트를 불러오는 중…</div></main><aside id="drawer" hidden></aside>
+<script>
+'use strict'
+const $=s=>document.getElementById(s), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const readonly=false
+const base=location.pathname.replace(/\/desk$/,''), names={discover:'기획',research:'시장조사',strategy:'전략',finance:'재무설계',marketing:'마케팅',report:'사업계획서'}, states={completed:'완료',running:'진행 중',queued:'대기',failed:'실패',skipped:'중단'}
+const purposes=['고객 문제와 사업 후보 비교','수요·경쟁사·가격 근거 확인','차별점과 사업성 검토','적자 조건 확인 후 승인','예산 내 유입 경로 설계','실행 계획과 위험 검토']
+let data,N,R,P,F,S,D,tab,sources,uses,choice='final',seq=0,posting=false,timer,original,ready=false
+const num=n=>n==null?'미확인':n.toLocaleString('ko-KR'),won=n=>n==null?'미확인':num(n)+'원',pct=(v,max)=>Math.min(100,Math.abs(v)*100/Math.max(1,max))
+const bar=(n,m)=>'<div class="bar"><i style="width:'+pct(n,m)+'%;background:'+(n<0?'#be5946':'#158c79')+'"></i></div>'
+const row=x=>'<div class="row">'+x+'</div>',panel=x=>'<section>'+x+'</section>',title=(n,t)=>tab==='report'?'<h2><span class="num">'+n+'</span>'+t+'</h2>':t===names[tab]?'':'<h2>'+t+'</h2>',note=x=>'<div class="note">'+x+'</div>',warn=x=>'<div class="warn">'+x+'</div>',small=x=>'<small>'+x+'</small>',link=(k,t)=>'<a class="btn" href="#'+k+'">'+t+' →</a>',stat=(k,v,b=false)=>'<div>'+small(k)+'<span class="stat '+(b?'bad':'')+'">'+v+'</span></div>',grid=x=>'<div class="grid">'+x+'</div>'
+function table(cols,rows,cls=''){return rows.length?'<div class="scroll"><table class="'+cls+'"><thead><tr>'+cols.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':small('확인된 항목 없음')}
+async function api(path,body){
+ const res=await fetch(base+'/'+path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Office-Action':'shorts'},body:JSON.stringify(body)}:{cache:'no-store'})
+ if(!res.ok){let d=await res.json().catch(()=>({}));throw Error(typeof d.detail==='string'?d.detail:'요청을 처리할 수 없습니다. 입력값과 승인 상태를 확인하세요.')}
+ return res.json()
+}
+function fail(e){$('error').textContent=e.message==='Failed to fetch'?'서버 연결이 끊겼습니다. 서버를 확인한 뒤 새로고침하세요.':e.message}
+const mode=()=>N.mode==='LIVE'?'LIVE · Tavily 검색 발췌':N.mode==='DEMO'?'DEMO · 예시 자료, 실검색 없음':'이전 프로젝트 · 검색 기록 미확인'
+function ref(id){return sources[id]?'<a class="ref" href="#src-'+esc(id)+'" data-source="'+esc(id)+'">['+esc(id)+']</a>':small('미확인 인용 '+esc(id))}
+function cite(v,ids=[]){
+ const raw=String(v??''),inline=[...raw.matchAll(/\[([DSTFM]\d+)\]/g)].map(m=>m[1])
+ return esc(raw).replace(/\[([DSTFM]\d+)\]/g,(_,id)=>ref(id))+' '+ids.filter(id=>!inline.includes(id)).map(ref).join('')
+}
+function finding(v,ids=[]){return cite(v,ids)+(!ids.length&&!/\[[DSTFM]\d+\]/.test(v)?' '+small('· 직접 근거 미연결 / 검증 필요'):'')}
+function setup(){
+ N=data.notes;R=data.results;P=data.project;F=data.flow;S=data.state;D=Object.fromEntries(Object.entries(R).map(([k,v])=>[k,v.data]))
+ sources={};uses={}
+ for(let k of Object.keys(names)){
+  for(const s of D[k]?.sources||[]) sources[s.source_id]={...s,role:k}
+  for(const [id,s] of Object.entries(N[k]?.sources||{}))sources[id]={...s,role:k}
+ }
+ function add(k,label,v,ids=[]){
+  for(let id of new Set([...ids,...[...String(v).matchAll(/\[([DSTFM]\d+)\]/g)].map(m=>m[1])])){
+   if(sources[id])(uses[id]??=[]).push([k,label,v])
+  }
+ }
+ for(let a of D.discover?.candidates||[])add('discover',a.title,a.reason,a.source_ids)
+ for(let a of D.strategy?.risks||[])add('strategy','위험',a.risk,a.source_ids||[])
+ for(let a of D.research?.market_findings||[])add('research','시장 판단',a.claim,a.source_ids)
+ for(let a of D.research?.competitors||[])add('research',a.name,a.strength+' / '+a.gap,a.source_ids)
+ for(let a of N.strategy?.details?.ratings||[])add('strategy',a.axis,a.reason,a.refs)
+ for(let a of N.strategy?.details?.competitors||[])add('strategy',a.name,a.price+' · '+a.response,a.refs)
+ for(let v of [D.strategy?.value_proposition,D.strategy?.revenue_model,D.strategy?.pricing_assumptions?.basis])add('strategy','사업 가설',v)
+ for(let v of [...(N.finance?.baseline?.assumptions||[]),...(D.finance?.assumptions||[])])if(!String(v).includes('://'))add('finance','비용 가정',v)
+ for(let g of N.marketing?.ad_research||[])add('marketing',g.title,'광고 단가와 사례 검토 후보',g.ids)
+ for(let a of D.marketing?.channels||[])add('marketing',a.name,a.plan)
+ for(let k of ['strategy','marketing','report'])for(let id of D[k]?.source_ids||[])if(!uses[id]?.some(a=>a[0]===k))add(k,'단계 참고','세부 주장과의 연결은 기록되지 않았습니다.',[id])
+}
+function source(id,full=false){
+ let s=sources[id],url
+ try{url=new URL(s.url);if(!['http:','https:'].includes(url.protocol)||url.username||url.password)url=null}catch{}
+ let classification=N['type:'+s.url],aliases=Object.keys(sources).filter(k=>k!==id&&sources[k].url===s.url)
+ let extra=classification?note('사용자 분류 · '+esc(classification.category)+' / '+esc(classification.reason)):''
+ if(full&&aliases.length)extra+=row('같은 원문의 다른 검색 기록 '+aliases.map(ref).join(''))
+ if(full&&s.query&&!readonly)extra+='<details><summary>원문 확인 후 유형 기록</summary><select id="category">'+['외부 조사 자료','공식 통계','경쟁사 공개 자료','추가 검증 필요'].map(c=>'<option '+(classification?.category===c?'selected':'')+'>'+c+'</option>').join('')+'</select><input id="reason" maxlength="300" placeholder="발행 기관·확인한 기준과 적용 범위"><button id="classify" data-id="'+esc(id)+'">기록</button></details>'
+ let info=names[s.role]+' · '+(url?.hostname||'기관 미확인')+' · '+(s.query?'외부 조사 자료':'기록 자료')
+ let a=url?'<a href="'+esc(url.href)+'" target="_blank" rel="noopener noreferrer">'+esc(url.href)+' ↗</a>':'원문 주소 미확인'
+ return '<div class="source" id="src-'+esc(id)+'">'+ref(id)+' <b>'+esc(s.title)+'</b><br>'+small(esc(info))+'<br>'+a+'<br>'+small('발행 '+esc(s.published||'미확인')+' · '+(s.query?'수집 '+esc(s.retrieved_at):mode()))+
+ (s.query?'<br>'+small('검색어 · '+esc(s.query)):'')+extra+(full?'<h3>어디에 쓰였나요?</h3>'+(uses[id]||[]).map(([k,l,v])=>row('<b>'+names[k]+' · '+esc(l)+'</b><br>'+esc(v))).join('')||'':'<p>'+esc((s.evidence||'').slice(0,180))+((s.evidence||'').length>180?'…':'')+'</p>')+(full&&!uses[id]?small('수집했지만 개별 분석에 인용한 기록은 없습니다.'):'')+(full?'<h3>검색 발췌</h3><blockquote>'+esc(s.evidence)+'</blockquote>':'')+'</div>'
+}
+function queries(k){
+ let jobs=N[k]?.queries||[]
+ return jobs.length?'<h3>검색 기록 · Tavily</h3>'+small('응답 건수에는 중복이 포함됩니다. 저장 자료는 원문 전체가 아닌 검색 발췌입니다.')+jobs.map(j=>row(esc(j.query)+' · '+small(j.status+(j.count!=null?' '+j.count+'건':''))+' '+Object.keys(sources).filter(id=>sources[id].query===j.query).map(ref).join(''))).join(''):''
+}
+function handoff(k){
+ const items=data.events.filter(e=>e.event_type==='handoff'&&[e.source_task_key,e.task_key].includes(k))
+ if(!items.length)return ''
+ return panel('<h3>최근 업무 전달 내역</h3>'+items.filter((e,i)=>!items.slice(i+1).some(t=>t.task_key===e.task_key&&t.source_task_key===e.source_task_key)).map(e=>{
+ let r=N[e.task_key]?.inputs?.[e.source_task_key],d=r?.data
+ return '<details><summary>'+names[e.source_task_key]+' → '+names[e.task_key]+'　'+small(esc(e.created_at))+'</summary>'+(r?cite(r.summary)+'<br>'+small('전달 당시 저장한 입력')+snapshot(e.source_task_key,d):small('이전 프로젝트 · 전달 당시 상세 기록 없음'))+'</details>'
+ }).join(''))
+}
+function snapshot(k,d){
+ if(k==='finance')return note('가격 '+won(d.price_krw)+' × '+num(d.monthly_customers)+'명 · 월 손익 '+won(d.profit_krw)+' · 홍보 한도 '+won(ad(d.fixed_costs)))
+ if(k==='strategy')return note(cite(d.value_proposition)+'<br>'+cite(d.revenue_model)+'<br>'+cite(d.pricing_assumptions.basis,d.source_ids))
+ if(k==='research')return d.market_findings.map(a=>row(cite(a.claim,a.source_ids))).join('')+d.competitors.map(a=>row(cite(a.name+' · '+a.gap,a.source_ids))).join('')
+ if(k==='discover')return d.candidates.map(a=>row(cite(a.title,a.source_ids))).join('')
+ return d.channels.map(a=>row(cite(a.name+' · '+a.plan)+' '+won(a.budget_krw))).join('')
+}
+function overview(){
+ const t=S.tasks.find(x=>['running','failed'].includes(x.status)),done=S.status==='completed'
+ const msg={completed:['사업계획서가 준비됐어요','가격과 비용 가정을 읽고, 오늘 확인할 일을 정하세요.','report','계획서 검토'],awaiting_confirmation:['어떤 고객의 문제를 풀까요?','후보의 근거를 비교한 뒤 사무실에서 주제와 예산을 확정하세요.','discover','후보 비교'],awaiting_finance_approval:['예산 안에서 버틸 수 있을까요?','수요가 줄었을 때의 손실을 확인하고 가격과 비용을 조정하세요. 승인하면 마케팅 계획을 작성합니다.','finance','재무 조건 검토'],failed:['업무가 중단됐어요',t?.error||'연결과 모델 설정을 확인하세요.',t?.task_key,'실패 내용']}[S.status]||[(names[t?.task_key]||'다음 단계')+' 진행 중',t?.message||'담당자를 기다리는 중입니다.',t?.task_key,'진행 내역']
+ return '<div class="lead">'+small('다음 행동　/　'+S.progress+'%')+'<h2>'+msg[0]+'</h2><p>'+esc(msg[1])+'</p>'+(msg[2]?link(msg[2],msg[3]):'')+(done?' '+link('tasks','실행 목록')+' '+link('development','웹 데모'):'')+'</div>'+panel('<h3>담당자별 진행 상황</h3>'+bar(S.progress,100)+Object.keys(names).map((k,i)=>{
+ let task=S.tasks.find(x=>x.task_key===k),count=Object.keys(N[k]?.sources||{}).length
+ return row('<div class="line"><a href="#'+k+'"><b>0'+(i+1)+'　'+names[k]+'</b>　'+purposes[i]+'</a>'+small((count?count+'건 · ':'')+(k==='finance'&&F?.approval_required?'승인 대기':states[task?.status]||'대기'))+'</div>'+(task?.status==='running'?queries(k):''))
+ }).join(''))+panel('<h3>처음 입력한 아이디어</h3>'+esc(P.prompt)+'<br>'+small('대상 고객 · '+esc(P.target_customer||'미정')+'　보유 자본 · '+won(P.budget_krw)))
+}
+function candidates(){return panel('<h3>후보 비교 · AI 제안</h3>'+table(['사업 방향','대상과 문제','추천 이유와 위험'],D.discover.candidates.map(a=>[esc(a.title)+(a.candidate_id===P.selected_candidate_id?'<br><b class="ok">선택됨</b>':''),esc(a.target_customer)+'<br>'+esc(a.problem),finding(a.reason,a.source_ids)]))+note('Godot 사무실의 아이디어 확인에서 주제·고객·예산을 직접 수정하고 선택하세요.'))}
+function market(){
+ let r=D.research,dt=N.strategy?.details
+ return title('04','시장조사')+panel(small('검색 발췌를 바탕으로 한 AI 해석 · 직접 근거와 적용 범위는 번호를 눌러 확인하세요.')+r.market_findings.map(a=>row(finding(a.claim,a.source_ids))).join('')+(!r.market_findings.length?warn('수요와 시장 규모 근거 부족'):''))
+ +title('05','경쟁사 분석')+panel(table(['서비스','강점','빈틈과 기회','근거'],r.competitors.map(a=>[esc(a.name),esc(a.strength),esc(a.gap),a.source_ids.map(ref).join('')||'검증 필요']))+(dt?.competitors?.length?'<h3>가격과 대응 전략</h3>'+table(['서비스','가격 조건','우리의 대응'],dt.competitors.map(a=>[esc(a.name),cite(a.price,a.refs),esc(a.response)])):small('공개 가격 확인 필요')))
+}
+function strategy(){
+ let s=D.strategy,d=N.strategy?.details,base=N.finance?.inputs?.strategy?.data
+ return title('06','사업 전략')+panel('<h3>고객에게 제공할 가치</h3>'+finding(s.value_proposition)+note('먼저 만들 기능 · '+cite(s.mvp_features.join(' / ')))+
+ (d?table(['사업성 · AI 평가','점수','판단 근거와 조건'],d.ratings.map(a=>[esc(a.axis),a.score==null?'보류':a.score+'/5',finding(a.reason,a.refs)])):'')+
+ '<h3>SWOT 분석</h3>'+table(['구분','핵심 판단'],Object.entries(s.swot).map(([k,v])=>[({strengths:'강점',weaknesses:'약점',opportunities:'기회',threats:'위협'})[k],cite(v.join(' / '))]))+
+ (base?'<h3>재무 검토 전 가격 가설</h3>'+won(base.pricing_assumptions.price_krw)+' × '+num(base.pricing_assumptions.monthly_customers)+'명 · '+finding(base.pricing_assumptions.basis):'')+
+ '<h3>현재 수익 구조</h3>'+cite(s.revenue_model)+'<p>'+finding(s.pricing_assumptions.basis)+'</p>'+small('전략 전체 참고 자료 ')+s.source_ids.map(ref).join(''))
+}
+const risks=()=>title('10','위험과 대응')+panel(table(['위험 조건','대응 방법'],D.strategy.risks.map(a=>[cite(a.risk,a.source_ids||[]),cite(a.mitigation)])))
+const ad=a=>a.filter(x=>x.name==='marketing').reduce((n,c)=>n+c.amount_krw,0)
+function marketing(){
+ const m=D.marketing,limit=ad(D.finance.fixed_costs)
+ return title('08','마케팅 계획')+panel('<h3>핵심 고객 가설</h3>'+cite(m.persona)+note(cite(m.brand_message))+
+ (F?.actuals.length&&JSON.stringify(N.marketing?.inputs?.finance?.data)!==JSON.stringify(D.finance)?warn('실적 검토 이전에 만든 채널 계획입니다. 변경된 조건과 집행 가능성을 재확인하세요.'):'')+
+ grid(stat('월 승인 한도',won(limit))+stat('채널 배정액',won(m.monthly_budget_krw))+stat('미배정',won(limit-m.monthly_budget_krw),limit<m.monthly_budget_krw))+
+ (limit<m.monthly_budget_krw?warn('한도 초과 · 기존 광고 집행을 중지하고 재설계하세요.'):'')+
+ table(['채널','고객 적합성 · 실행 조건','월 예산'],m.channels.map(a=>[esc(a.name),finding(a.plan),won(a.budget_krw)]))+
+ '<h3>캠페인과 광고 문안</h3>'+m.campaigns.map(a=>row('<b>'+esc(a.title)+'</b><br>'+cite(a.content))).join('')+m.ad_copy.map(a=>note(cite(a))).join('')+
+ '<h3>성과 목표 · AI 가설, 실제 성과 미측정</h3>'+table(['지표','목표','측정법'],m.kpis.map(a=>[esc(a.name),cite(a.target),cite(a.measurement)]))+small('마케팅 전체 참고 자료 ')+m.source_ids.map(ref).join(''))
+}
+function roadmap(){
+ const days=['오늘','이번 주','30일','60일','90일'],marks=N.strategy?.details?.roadmap||[]
+ let list=['첫 고객에게 질문할 문제와 가격 가설 작성 · '+(P.target_customer||'고객 미정'),D.marketing?.campaigns[0]?.content||'고객 인터뷰로 문제와 지불 의사 확인',...([30,60,90].map((d,i)=>{let m=marks.find(x=>x.day===d);return m?m.goal+' · '+m.action+' / 통과 기준 · '+m.criterion:['최소 기능 검증','유료 전환과 이탈 확인','월 실적과 손익 비교'][i]}))]
+ return title('09','실행 로드맵')+panel(small('위에서부터 순서대로 진행 · 개별 비용은 견적 확인 전 미정입니다. 월 예산을 업무별 비용으로 간주하지 마세요.')+list.map((x,i)=>row('<label>'+(S.status==='completed'?'<input type="checkbox" data-check="'+i+'" '+(N['done'+i]?'checked':'')+'>':'')+'<b>'+days[i]+'</b>　'+small(i?'선행 · '+days[i-1]+' 업무':'최우선')+'<br>'+cite(x)+'</label>')).join(''))
+}
+const labels={budget:'보유 자본',startup:'초기 투자비',price:'판매 단가',customers:'월 고객 수',fixed:'월 고정비 (홍보 제외)',unit:'고객당 변동비',marketing:'월 마케팅 한도'}
+function terms(v){
+ let o=v.option
+ return {budget:v.budget===undefined?F.state.budget:v.budget,startup:o.startup,price:o.price,customers:o.customers,fixed:o.fixed.reduce((n,c)=>n+c.amount_krw,0)-ad(o.fixed),unit:o.unit,marketing:ad(o.fixed)}
+}
+function analysis(v){
+ const t=terms(v),b=v.rows[2],p=b.profit_krw,be=b.break_even_customers,fx=t.fixed+t.marketing,margin=t.price-t.unit,uncertain=!fx||!t.unit||!t.price
+ const cash=t.budget==null||t.startup==null?null:t.budget-t.startup
+ const points=Array.from({length:13},(_,i)=>cash+i*p),lo=Math.min(...points,0),hi=Math.max(...points,0),y=a=>110-90*(a-lo)/Math.max(1,hi-lo)
+ const missing=uncertain?'0원 항목이 있습니다. 미확인 원가가 0원으로 잡혔다면 이익이 과대 계산됩니다. 견적 전 수익성 판단을 보류하세요.':''
+ return (missing?warn(missing):'')+grid(stat('월 예상 매출',won(b.revenue_krw))+stat('월 총비용',won(b.cost_krw))+stat('월 영업손익'+(uncertain?' · 임시':''),won(p),p<0))+
+ '<div class="row">'+grid(stat('손익분기 고객',be==null?'도달 불가':num(be)+'명',be==null)+stat('손익분기 매출',be==null?'도달 불가':won(be*t.price))+stat('초기비 회수',t.startup==null?'산정 보류':!t.startup?'초기비 없음':p<=0?'회수 불가':Math.ceil(t.startup/p)+'개월'))+'</div>'+
+ (margin<=0?warn('단가가 고객당 변동비 이하입니다. 판매량만 늘려서는 이익을 낼 수 없습니다.'):'')+
+ '<div class="chart"><h3>수요가 달라지면?</h3>'+small('고객 수는 소수점 버림 · 막대 길이는 손익의 절댓값입니다.')+
+ table(['달성률','고객','매출(원)','비용(원)','손익(원)'],v.rows.map(r=>[r.rate+'%',num(r.monthly_customers)+'명',num(r.revenue_krw),num(r.cost_krw),'<b class="'+(r.profit_krw<0?'bad':'ok')+'">'+num(r.profit_krw)+'</b>'+bar(r.profit_krw,Math.max(...v.rows.map(z=>Math.abs(z.profit_krw))))]),'money')+'</div>'+
+ '<div class="chart"><h3>월 비용 구성</h3>'+['고정비','광고비','변동비'].map((k,i)=>{let n=[t.fixed,t.marketing,t.unit*t.customers][i];return small(k+' · '+won(n))+bar(n,b.cost_krw)}).join('')+'</div>'+
+ '<div class="chart"><h3>12개월 예상 현금 잔액</h3>'+(cash==null?warn('보유 자본 또는 초기비 미확인 · 잔액 추정 보류'):((lo<0?warn((cash<0?'시작 시점':points.findIndex(n=>n<0)+'개월 차')+'부터 자금 부족 · 최대 '+won(-lo)):'')+
+ '<svg viewBox="0 0 560 140" role="img" aria-label="월별 현금 잔액"><path d="M20 '+y(0)+'H540" stroke="#9eacbd" stroke-dasharray="4 4"/><polyline fill="none" stroke="#08776e" stroke-width="3" points="'+points.map((a,i)=>(20+i*520/12)+','+y(a)).join(' ')+'"/>'+points.map((a,i)=>'<circle cx="'+(20+i*520/12)+'" cy="'+y(a)+'" r="4" fill="'+(a<0?'#bc4937':'#08776e')+'"><title>'+i+'개월 '+won(a)+'</title></circle>').join('')+'</svg>'+grid([0,6,12].map(i=>small(i+'개월 · '+won(points[i]))).join(''))))+'</div>'+
+ '<h3>계산 조건 · 프로그램 계산</h3>'+note('매출 = '+won(t.price)+' × '+num(t.customers)+'명<br>비용 = '+won(t.fixed)+' + 홍보 '+won(t.marketing)+' + '+won(t.unit)+' × '+num(t.customers)+'명<br>손익 = 매출 − 비용　/　분기 고객 = 고정비 합계 '+won(fx)+' ÷ 고객당 이익 '+won(margin)+' (올림)<br>분기 매출 = 분기 고객 × 단가　/　회수 개월 = 초기비 ÷ 양수 월 손익 (올림)<br>잔액 = 보유 자본 − 초기비 + 월 손익 × 개월 수. 수요·단가 일정, 월내 결제, 홍보 한도 전액 지출 가정. 세금·대출·수금 지연 별도.')+
+ '<h3>적용 근거와 한계</h3>'+finding(v.option.basis)+row(cite(v.option.tradeoff))
+}
+function finance(){
+ let pending=F.approval_required,v=pending?F.review[choice]:F.approved,t=terms(v)
+ original=t
+ let edits=Object.entries(t).map(([k,n])=>'<label>'+labels[k]+' ('+(k==='customers'?'명':'원')+')<input data-term="'+k+'" type="text" inputmode="numeric" min="0" max="'+(k==='customers'?1000000:1000000000)+'" step="1" placeholder="미확인" value="'+(n==null?'':num(n))+'"><small id="origin-'+k+'">'+origin(v,k)+'</small></label>').join('')
+ return title('07',pending?'재무 조건 검토':'승인한 재무설계')+(pending?panel('<div class="line"><h3>기준안 선택</h3><select id="choice"><option value="final">검토 후</option><option value="before" '+(choice==='before'?'selected':'')+'>검토 전</option></select></div><p>'+esc(v.option.name)+' · '+esc(v.option.action)+'</p><div class="fields">'+edits+'</div>'+note('변경 즉시 다시 계산합니다. 승인 전에는 저장되지 않습니다. 비어 있는 금액과 0원은 다릅니다.')):
+ panel('<h3>'+esc(v.option.name)+'</h3>'+table(['입력 항목','확정 조건','입력 근거'],Object.entries(t).map(([k,n])=>[labels[k],k==='customers'?num(n)+'명':won(n),origin(v,k)]))))+
+ '<section id="calc">'+analysis(v)+'</section>'+feedback()+
+ (pending?'<section class="sticky"><div class="actions"><span id="hint">'+(F.approved?'LIVE 재승인 시 모델 사용료가 발생합니다.':'조건 확인 후 승인하세요.')+'</span><button id="approve" class="primary">'+(F.approved?'재승인 · 마케팅 다시 생성':'승인하고 마케팅 시작')+'</button></div></section>':'')
+}
+function origin(v,k){return terms(v)[k]==null?'추가 확인 필요':k==='budget'||v.changed?.includes(k)?'사용자 입력':N.mode==='DEMO'?'예시 가정':F.actuals.length?'실적 검토 후 가정':'AI 추정 · 검증 필요'}
+function feedback(){
+ const r=F.review
+ return panel('<h3>전략과 재무가 검토한 조건</h3>'+table(['대안','가격','월 고객','월 손익'],F.options.map(a=>[esc(a.option.name),won(a.option.price),a.option.customers+'명',won(a.rows[2].profit_krw)]))+
+ r.rounds.map(x=>row('<b>재무 의견 · </b>'+cite(x.audit.concern)+'<br>'+cite(x.audit.request)+'<br><b>'+(x.accepted?'수정 반영':'기존안 유지')+' · </b>'+cite(x.reason)+'<br>'+small('검토 전 → 제안 후 월 손익　'+won(x.before.rows[2].profit_krw)+' → '+won(x.after.rows[2].profit_krw)))).join('')+
+ (N.finance?.baseline?'<h3>최초 원가 조사 · 최종 가정과 다를 수 있음</h3>'+N.finance.baseline.assumptions.filter(v=>!v.includes('://')).map(v=>row(finding(v))).join(''):'')+
+ (F.actuals.length?table(['월','예상 손익','실제 손익','차이'],F.actuals.map(x=>[esc(x.month),won(x.expected.profit),won(x.actual.profit),won(x.delta.profit)])):''))
+}
+function limits(keys){
+ let items=[...new Set(keys.flatMap(k=>D[k]?.limitations||[]))]
+ return panel('<h3>추가 검증 필요</h3>'+(items.map(x=>row(cite(x))).join('')||'가격·수요·비용을 실제 견적과 고객 인터뷰로 확인하세요.'))
+}
+function library(all){
+ let ids=Object.keys(sources).filter(id=>all||uses[id])
+ return panel(small(mode()+' · '+ids.length+'건 / 동일 URL이 다른 검색에서 다시 수집될 수 있습니다. 웹사이트만으로 공식 통계나 경쟁사 공식 가격임을 보증하지 않습니다.')+
+ (all?Object.keys(names).map(queries).join(''):'')+ids.map(id=>source(id)).join(''))
+}
+function report(){
+ return '<div class="print">'+esc(mode())+'　/　'+esc(R.report.created_at.slice(0,10))+'</div>'+title('01','사업 개요')+panel('<h3>'+esc(P.selected_idea)+'</h3>'+cite(D.research.solution)+note('대상 · '+esc(P.target_customer||D.research.target_segments.join(', '))))+
+ title('02','핵심 고객 문제')+panel(finding(D.research.problem))+title('03','사업 모델')+panel(cite(D.strategy.revenue_model)+'<p>'+finding(D.strategy.pricing_assumptions.basis)+'</p>')+
+ market()+strategy()+finance()+marketing()+marketingLab()+prototypeSection()+roadmap()+risks()+title('11','참고자료와 출처')+library(false)+title('12','검증 과제')+limits(['discover','research','strategy','finance','marketing'])+
+ '<details class="screen"><summary>공통 규격 보고서 원본 · 작성 당시 기록</summary>'+D.report.sections.map(r=>row('<b>'+esc(r.heading)+'</b><p class="wrap">'+cite(r.body)+'</p>')).join('')+'</details>'
+}
+function usageSummary(){
+ const u=data.usage
+ if(!u)return ''
+ const cost=u.total.cost_incomplete?'요율 미설정 또는 기록 누락':'$'+u.total.estimated_cost_usd.toFixed(4)
+ return panel('<h2>AI 사용량</h2>'+grid(stat('모델 호출',num(u.total.call_count)+'회')+stat('입력 토큰',num(u.total.input_tokens))+stat('출력 토큰',num(u.total.output_tokens)))+
+  table(['담당','모델','호출','입력','출력'],u.usage.map(x=>[esc(names[x.role]),esc(x.model_id),num(x.call_count),num(x.input_tokens),num(x.output_tokens)]))+
+  small('추정 비용 · '+cost+'　/　토큰 미기록 '+u.total.untracked_calls+'회'))
+}
+async function showShorts(){
+ const mount=$('shorts')
+ if(!mount)return
+ try{
+  const {current:c,connected,suggestion,history}=await api('shorts')
+  if(!mount.isConnected)return
+  const draft=c.revision?c:suggestion
+  const url=base+'/shorts/media/'+c.revision+'/'
+  const stats=c.stats
+  const editor='<h2>대본과 내레이션</h2><label>영상 제목<input style="width:100%" maxlength="66" id="shortTitle" value="'+esc(draft.title)+'"></label>'+
+    '<p><label>장면별 문장 · 3~6줄, 한 줄당 66자 이내<textarea style="box-sizing:border-box;width:100%;font:inherit;padding:14px" id="shortLines" rows="8">'+esc(draft.lines.join('\n'))+'</textarea></label></p>'+
+    '<button class="primary" id="produce">세로 영상 만들기</button> <button id="suggest">추천 대본 적용</button><p id="renderState" role="status"></p>'
+  const video=c.revision?'<video style="width:100%;max-height:520px;background:#11142b;border-radius:16px" controls preload="metadata" src="'+url+'short.mp4"></video>'+
+    '<p>'+esc(c.title)+' · '+num(c.seconds)+'초</p><a class="btn" download href="'+url+'short.mp4">MP4 저장</a> <a class="btn" download href="'+url+'captions.srt">자막 저장</a>':''
+  const action=c.video_id?'<a class="btn" target="_blank" rel="noopener" href="https://youtu.be/'+encodeURIComponent(c.video_id)+'">YouTube에서 보기</a> <button id="stats">성과 업데이트</button>':
+    c.uploading?warn('전송 상태 확인 필요 · YouTube Studio에서 업로드 기록을 확인하세요.'):
+    connected&&c.revision?'<button id="upload">YouTube 비공개 업로드</button>':
+    !connected?small('계정 연결은 LIVE 모드에서 CONNECT_YOUTUBE.bat를 실행하세요.'):''
+  const summary=stats?panel('<h2>영상 성과</h2>'+grid(stat('조회',num(stats.viewCount))+stat('좋아요',num(stats.likeCount))+stat('댓글',num(stats.commentCount)))+
+    small('마지막 확인 '+new Date(c.checked).toLocaleString('ko-KR'))+
+    '<p>'+(stats.viewCount&&stats.likeCount!=null?'조회 대비 좋아요 '+(stats.likeCount*100/stats.viewCount).toFixed(2)+'% · 다음 영상은 첫 문장만 바꿔 반응을 비교해 보세요.':'조회와 좋아요 수가 집계되면 반응을 비교할 수 있어요.')+'</p>'):''
+  mount.innerHTML=grid(panel(editor)+panel(video+'<p>'+action+'</p>'))+summary+
+   (history.length?panel(table(['업로드한 영상','조회','좋아요','댓글'],history.map(v=>[esc(v.title),num(v.stats?.viewCount),num(v.stats?.likeCount),num(v.stats?.commentCount)]))):'')
+  const edited=()=>{
+   if($('upload'))$('upload').disabled=true
+   $('renderState').textContent='편집한 대본을 영상에 반영하려면 다시 제작하세요.'
+  }
+  $('shortTitle').oninput=edited
+  $('shortLines').oninput=edited
+  $('suggest').onclick=()=>{$('shortLines').value=suggestion.lines.join('\n');edited()}
+  const submit=async (route,body)=>{
+   const message=$('renderState')
+   message.textContent=route==='render'?'음성과 자막을 합치는 중…':'YouTube에 연결 중…'
+   const controls=mount.querySelectorAll('button,input,textarea')
+   controls.forEach(el=>el.disabled=true)
+   try{
+    await api('shorts/'+route,body)
+    await showShorts()
+   }catch(e){message.textContent=e.message}
+   finally{controls.forEach(el=>el.disabled=false)}
+  }
+  $('produce').onclick=()=>submit('render',{title:$('shortTitle').value,lines:$('shortLines').value.split('\n').map(x=>x.trim()).filter(Boolean)})
+  if($('upload'))$('upload').onclick=()=>{
+   if(confirm('현재 미리보기 영상을 연결한 YouTube 계정에 비공개로 업로드할까요?'))submit('upload',{revision:c.revision,visibility:'private'})
+  }
+  if($('stats'))$('stats').onclick=()=>submit('stats',{})
+ }catch(e){mount.textContent=e.message}
+}
+
+function render(){
+ ++seq;clearTimeout(timer);ready=false
+ let pages={home:'진행 상황',...names,development:'개발 · 웹 데모',shorts:'쇼츠 스튜디오',tasks:'실행 목록',sources:'자료실'}
+ tab=location.hash.slice(1);if(!Object.hasOwn(pages,tab))tab='home'
+ $('nav').innerHTML='<strong class="logo">AI <span style="color:#8ee7ce">OFFICE</span></strong><a href="../../">프로젝트 · 비교</a>'+Object.entries(pages).map(([k,t],i)=>(i===1?small('업무 단계'):i===7?small('실행과 검증'):'')+'<a href="#'+k+'" class="'+(k===tab?'active':'')+'">'+(i>0&&i<7?'0'+i+'　':'')+t+'</a>').join('')
+ $('head').innerHTML='<b>'+(readonly?'저장본 · ':'')+mode()+'</b><span>자료 '+Object.keys(sources).length+'건　·　'+S.progress+'%　<button id="refresh">새로고침</button> '+(tab==='report'&&S.status==='completed'?'<button class="primary" id="print">인쇄 / PDF 저장</button>':'')+'</span>'
+ let body='',task=S.tasks.find(t=>t.task_key===tab),heading=tab==='home'?P.selected_idea||P.prompt:tab==='report'&&D.report?D.report.title:pages[tab]
+ if(tab==='home')body=overview()+(S.status==='awaiting_confirmation'?panel('<a class="btn" href="../../?choose='+encodeURIComponent(P.project_id)+'">후보 선택 · 예산 입력 →</a>'):'')+usageSummary()
+ else if(tab==='shorts')body=S.status==='completed'?'<div id="shorts">대본 준비 중…</div>':panel('사업계획서가 완성되면 쇼츠를 제작할 수 있습니다.')
+ else if(tab==='development')body=prototypeSection()
+ else if(tab==='sources')body=library(true)
+ else if(tab==='tasks')body=roadmap()+(D.finance&&F?feedback():'')
+ else if(!D[tab]||tab==='report'&&S.status!=='completed')body=panel('<h3>'+purposes[Object.keys(names).indexOf(tab)]+'</h3>'+esc(task?.error||task?.message||'이전 단계 완료 후 시작합니다.')+queries(tab)+'<p>'+link('home','진행 상황 보기')+'</p>')+handoff(tab)
+ else if(tab==='report'&&!F)body=panel(D.report.sections.map(x=>row(cite(x.body))).join(''))
+ else{
+  body=({discover:candidates,research:market,strategy:()=>strategy()+risks()+roadmap(),finance:()=>F?finance():panel(cite(R.finance.summary)),marketing:()=>marketing()+marketingLab()+panel(link('shorts','쇼츠 제작과 성과 확인')),report})[tab]()
+  if(tab!=='report')body+=handoff(tab)+limits([tab])+(N[tab]?.queries?.length?panel(queries(tab)):'')
+ }
+ $('view').innerHTML='<h1>'+esc(heading)+'</h1>'+(S.status==='failed'?warn('실패한 업무부터 다시 시작할 수 있습니다. LIVE에서는 사용료가 발생할 수 있습니다. <button id="retry">재시도</button>'):'')+body
+ if(readonly)document.querySelectorAll('input').forEach(el=>el.disabled=true)
+ if(tab==='shorts')showShorts()
+ if($('approve'))ready=true
+}
+function prototypeSection(){
+ const d=N.development
+ if(!d)return panel('사업계획서 확정 후 웹 데모가 준비됩니다.')
+ const url=readonly?'prototype.html':base+'/prototype'
+ const src=readonly?'prototype.zip':base+'/development/source'
+ const img=readonly?'preview.png':base+'/development/preview'
+ return title('08B','서비스 프로토타입')+panel('<h3>'+esc(d.name)+' · v'+d.version+'</h3><p>'+esc(d.pitch)+'</p>'+
+ grid('<div>'+(d.preview?'<img style="width:100%;border:1px solid #ddd" alt="웹 데모 미리보기" src="'+esc(img)+'">':'')+'</div><div><b>'+esc(d.scope.join(' → '))+'</b>'+note('가격 '+won(d.price)+' · '+(d.verified?'Chrome 계열 브라우저 자동 점검 완료':'렌더링 검수 필요'))+'<a href="'+esc(url)+'" target="_blank" rel="noopener" class="btn">웹 데모 실행 ↗</a> <a class="btn screen" href="'+esc(src)+'">소스 ZIP ↓</a></div>')+
+ '<p>'+small(esc(readonly?url:location.origin+url))+'</p>'+small('전략·마케팅 참고 자료 ')+d.source_ids.map(ref).join('')+
+ warn('체험용 웹사이트입니다. 실제 출시 전 계정·데이터 저장·보안·결제 및 업무별 서버 기능을 별도로 구현하고 검증하세요.'))
+}
+const perfNames={new_customers:'광고 유입 신규 결제 고객 가정 (명)',months:'평균 유료 유지 기간 가정 (개월)',actual_spend:'실제 광고비 (원)',actual_customers:'실제 광고 신규 고객 (명)',actual_revenue:'실제 광고 기여 매출 (원)'}
+function performanceTable(v){
+ const f=D.finance,m=D.marketing,c=v.new_customers,n=v.months,b=m.monthly_budget_krw
+ const ratio=(revenue,spend)=>spend>0&&revenue!=null?num(Math.round(1000*revenue/spend)/10)+'%':'산정 보류'
+ const cac=(spend,count)=>count>0&&spend!=null?won(Math.round(spend/count)):'산정 보류'
+ const ltv=n!=null?won((f.price_krw-f.variable_cost_per_customer_krw)*n):'산정 보류'
+ const revenue=c==null?null:c*f.price_krw
+ const rows=[['계획',won(b),c==null?'미입력':num(c),won(revenue),cac(b,c),ratio(revenue,b)],['실적',won(v.actual_spend),num(v.actual_customers),won(v.actual_revenue),cac(v.actual_spend,v.actual_customers),ratio(v.actual_revenue,v.actual_spend)]]
+ return table(['기준','광고비','신규 고객','기여 매출','CAC','ROAS'],rows)+note('고객 생애 기여이익(LTV) 가정 · '+ltv+' = (판매가 − 고객당 변동비) × 유료 유지 개월. 고정비와 이탈률 변동은 제외합니다.')+small('CAC = 광고비 ÷ 신규 결제 고객 수. ROAS = 광고 기여 매출 ÷ 광고비 × 100. 계획 매출은 단가 × 광고 신규 고객 가정으로 계산하며, 분모 0 또는 입력 누락 시 계산을 보류합니다.')+
+ '<h3>광고 예산 시나리오</h3>'+table(['집행안','월 한도 내 사용액','예상 ROAS · 고객 수 고정 가정'],[...new Set([0,Math.floor(b/2),b,ad(f.fixed_costs)])].filter(x=>x<=ad(f.fixed_costs)).sort((a,b)=>a-b).map(x=>[!x?'무료 콘텐츠만':x===ad(f.fixed_costs)?'승인 한도 내 확장':'채널 한 곳 소액 테스트',won(x),ratio(revenue,x)]))
+}
+function marketingLab(){
+ const m=D.marketing,record=N.performance||{},extra=N.marketing||{}
+ let groups=extra.ad_research||[]
+ let schedule=Array.from({length:30},(_,i)=>{
+  let channel=m.channels[i%m.channels.length]||{name:'미정'},week=Math.min(3,Math.floor(i/7))
+  return [(i+1)+'일',esc(channel.name),esc(['콘텐츠 주제 정리','초안 제작','원문·권리 검토','승인 요청','승인 후 게시 검토','유입과 전환 기록','채널별 조정 판단'][i%7]),esc(m.campaigns[week%m.campaigns.length]?.title||'초안 확인')]
+ })
+ const calendar=table(['일차','채널','할 일','캠페인'],schedule)
+ return panel('<h3>경쟁사 홍보와 플랫폼 광고비</h3>'+small('검색 후보 자료입니다. 원문에서 대상 국가, 과금 기준, 적용 기간을 확인하세요. 광고 계정 미연결 · 게시 및 결제 없음.')+
+ (groups.length?groups.map(g=>row(esc(g.title)+'　'+(g.ids.length?g.ids.map(ref).join(''):'검증 필요')+(g.ids.length?'<br>'+small(esc((sources[g.ids[0]]?.evidence||'').slice(0,160))):''))).join(''):warn('별도 조사 기록 없음 · 플랫폼 단가 확인 필요'))+esc((extra.ad_notes||[]).join(' ')))+
+ panel('<h3>광고 효율 · 월 단위 비교</h3>'+small('사용자 가정과 같은 달의 실제 수치를 입력하세요. 매출 전체를 광고 실적으로 간주하지 않습니다.')+
+ (readonly?'':'<div class="fields screen">'+Object.entries(perfNames).map(([k,label])=>'<label>'+label+'<input data-perf="'+k+'" inputmode="numeric" value="'+(record[k]==null?'':num(record[k]))+'" placeholder="미입력"></label>').join('')+'</div><button class="screen" id="save-perf">가정 및 실적 저장</button>')+
+ '<div id="perf">'+performanceTable(record)+'</div>')+panel(tab==='report'?'<h3>30일 콘텐츠 제작 일정 · 제안</h3>'+calendar:'<details><summary>30일 콘텐츠 제작 일정 · 제안</summary>'+calendar+'</details>')
+}
+document.addEventListener('paste',event=>{
+ if(!event.target.matches('[data-term],[data-perf]'))return
+ const text=event.clipboardData.getData('text').trim()
+ if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text)){
+  event.preventDefault()
+  fail(Error('천 단위로 구분된 정수를 붙여 넣으세요.'))
+ }
+})
+function formatNumber(el,event){
+ const raw=el.value,at=el.selectionStart
+ if(!/^[\d,]*$/.test(raw))return
+ const right=raw.slice(at).replaceAll(',','').length
+ let digits=raw.replaceAll(',','')
+ if(digits.length>15)return
+ let value=digits?num(Number(digits)):'',pos=value.length,left=right
+ while(left>0&&pos>0)if(value[--pos]!==',')left--
+ el.value=value
+ el.setSelectionRange(pos,pos)
+}
+function readNumber(el){
+ const raw=el.value.replaceAll(',','')
+ if(!raw)return null
+ if(!/^\d+$/.test(raw)||Number(raw)>Number(el.max||1e12))throw Error('허용 범위 내 정수를 입력하세요.')
+ return Number(raw)
+}
+function campaignValues(){
+ return Object.fromEntries([...document.querySelectorAll('[data-perf]')].map(el=>[el.dataset.perf,readNumber(el)]))
+}
+document.addEventListener('keydown',e=>{
+ const el=e.target
+ if(!el.matches('[data-term],[data-perf]')||el.selectionStart!==el.selectionEnd)return
+ const pos=el.selectionStart
+ if(e.key==='Backspace'&&el.value[pos-1]===',')el.setSelectionRange(pos-1,pos-1)
+ if(e.key==='Delete'&&el.value[pos]===',')el.setSelectionRange(pos+1,pos+1)
+})
+
+function getTerms(){
+ let values={}
+ for(let i of document.querySelectorAll('[data-term]')){
+  const k=i.dataset.term
+  if(!i.validity.valid||!i.value&&!['budget','startup'].includes(k))throw Error(labels[k]+' 입력값을 확인하세요.')
+  values[k]=readNumber(i)
+  $('origin-'+k).textContent=values[k]===original[k]?origin(F.review[choice],k):values[k]==null?'추가 확인 필요':'사용자 변경'
+ }
+ return {choice,approval_version:F.approval_version,terms:values}
+}
+document.oninput=e=>{
+ if(e.target.matches('[data-term],[data-perf]'))formatNumber(e.target,e)
+ if(e.target.dataset.perf){
+  try{$('perf').innerHTML=performanceTable(campaignValues());$('save-perf').textContent='가정 및 실적 저장'}catch(ex){$('perf').textContent=ex.message}
+  return
+ }
+ if(!e.target.dataset.term)return
+ ready=false;$('approve').disabled=true;$('hint').textContent='다시 계산하는 중…';$('calc').style.opacity='.35'
+ let id=++seq;clearTimeout(timer)
+ timer=setTimeout(async()=>{
+  try{
+   let v=await api('finance/preview',getTerms())
+   if(seq!==id)return
+   $('calc').innerHTML=analysis(v);$('calc').style.opacity='1'
+   $('hint').textContent='월 손익 '+won(v.rows[2].profit_krw)+' · '+v.changed.length+'개 변경'+(F.approved?' · LIVE 재생성 비용 발생':'')
+   $('approve').disabled=false;ready=true
+  }catch(e){if(seq===id){$('hint').textContent=e.message;$('calc').textContent='유효한 값을 입력하면 다시 계산합니다.'}}
+ },220)
+}
+document.onchange=async e=>{
+ let el=e.target
+ if(el.id==='choice'){choice=el.value;render()}
+ if(el.dataset.check!=null){
+  el.disabled=true
+  try{await api('checklist',{index:Number(el.dataset.check),done:el.checked});N['done'+el.dataset.check]=el.checked}
+  catch(e){el.checked=!el.checked;fail(e)}finally{el.disabled=false}
+ }
+}
+document.onclick=async e=>{
+ let el=e.target.closest('button,a');if(!el)return
+ if(el.dataset.source){e.preventDefault();$('drawer').innerHTML='<button id="close">닫기 ×</button><h2>근거 상세</h2>'+source(el.dataset.source,true);$('drawer').hidden=false;$('drawer').scrollTop=0;$('close').focus();return}
+ if(el.id==='save-perf'){
+  try{el.disabled=true;N.performance=await api('marketing/performance',campaignValues());el.textContent='저장 완료';$('error').textContent=''}
+  catch(ex){fail(ex)}finally{el.disabled=false}
+  return
+ }
+ if(el.id==='classify'){
+  const s=sources[el.dataset.id]
+  try{el.disabled=true;N['type:'+s.url]=await api('classification',{source_id:el.dataset.id,category:$('category').value,reason:$('reason').value})
+   $('drawer').innerHTML='<button id="close">닫기 ×</button><h2>근거 상세</h2>'+source(el.dataset.id,true)
+   if(tab!=='finance')render()
+  }catch(e){el.disabled=false;$('reason').placeholder=e.message;fail(e)}
+ }
+ if(el.id==='close')$('drawer').hidden=true
+ if(el.id==='refresh')location.reload()
+ if(el.id==='print')window.print()
+ if(posting||!(el.id==='retry'||el.id==='approve'&&ready))return
+ posting=true;el.disabled=true
+ try{
+  let body=el.id==='retry'?{}:getTerms()
+  if(body.terms&&!F.approved&&!Object.keys(original).some(k=>body.terms[k]!==original[k]))delete body.terms
+  await api(el.id==='retry'?'retry':'finance/approve',body)
+  location.replace(base+'/desk#home');location.reload()
+ }catch(e){fail(e);el.disabled=false}finally{posting=false}
+}
+onkeydown=e=>{if(e.key==='Escape')$('drawer').hidden=true}
+onhashchange=()=>{$('drawer').hidden=true;render();scrollTo(0,0)}
+async function load(){
+ try{data=await api('evidence');setup();render();$('error').textContent=''
+ if(['running','queued','discovering'].includes(S.status))setTimeout(load,3000)
+ }catch(e){fail(e);$('head').innerHTML='<button id="refresh">다시 불러오기</button>'}
+}
+load()
+</script></html>
+

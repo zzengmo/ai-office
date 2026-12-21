@@ -6,7 +6,8 @@ const ROUTES := [
 	[Vector2(11,3.5), Vector2(11,7), Vector2(10,8)],
 	[Vector2(9.5,17), Vector2(9.5,14), Vector2(9.5,11)],
 	[Vector2(17,9.5), Vector2(14,9.5), Vector2(11,9.5)],
-	[Vector2(13,13), Vector2(11.5,11.5)]
+	[Vector2(13,13), Vector2(11.5,11.5)],
+	[Vector2(7.4,7.4),Vector2(8.6,8.6)]
 ]
 
 static func iso(cell: Vector2) -> Vector2:
@@ -40,6 +41,8 @@ static func coffee(index: int) -> Array:
 	return path
 
 static func visit(index: int, place: String) -> Array:
+	if index == 5:
+		return [iso(Vector2(8.6,8.6)),Vector2(21,151)] if place == "hall" else [iso(Vector2(7.1,8.4))]
 	if place == "lounge":
 		return coffee(index)
 	if index == 4:
@@ -56,6 +59,8 @@ static func visit(index: int, place: String) -> Array:
 
 static func meeting(index: int) -> Array:
 	var points := []
+	if index == 5:
+		return [iso(Vector2(10.0,10.0)),iso(Vector2(13.0,11.8)),iso(Vector2(15.6,13.5))]
 	if index == 4:
 		return [iso(Vector2(13.6,13.6))]
 	var stops := [Vector2(12,14.5),Vector2(13.4,15.2),Vector2(13.8,17.4)]

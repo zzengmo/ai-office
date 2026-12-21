@@ -82,7 +82,7 @@ func draw_amounts() -> void:
 	for i in items.size():
 		var item: Array = items[i]
 		var y := 66.0*i
-		var color := Color(item[2])
+		var color := Color(item[2] if item.size() > 2 else PALETTE[i % PALETTE.size()])
 		if item[1]!=null and item[1]<0:
 			color = Color(UI.BAD)
 		var value := UI.money(item[1])

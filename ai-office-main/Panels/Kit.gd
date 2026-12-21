@@ -100,6 +100,8 @@ static func field(parent: Node, hint: String, value := "") -> LineEdit:
 	child.placeholder_text = hint
 	child.text = value
 	child.max_length = 1000
+	child.keep_editing_on_text_submit = true
+	child.focus_exited.connect(commit.bind(child))
 	child.custom_minimum_size.y = 46
 	child.add_theme_stylebox_override("normal",style("181831",9,EDGE,10))
 	child.add_theme_stylebox_override("focus",style("00000000",9,MINT))
@@ -108,21 +110,101 @@ static func field(parent: Node, hint: String, value := "") -> LineEdit:
 	mount(parent,child,true)
 	return child
 
+static func commit(input: LineEdit) -> String:
+	if input.has_ime_text():
+		input.apply_ime()
+	return input.text.strip_edges()
+
 static func empty(parent: Node) -> void:
 	for child in parent.get_children():
 		parent.remove_child(child)
 		child.queue_free()
 
-static func money(value: Variant) -> String:
-	if value == null:
-		return "미집계"
-	var digits := str(absi(int(value)))
+static func group(digits: String) -> String:
+	var parts := digits.split(".")
+	var whole := parts[0]
 	var result := ""
-	while digits.length() > 3:
-		result = "," + digits.right(3) + result
-		digits = digits.left(-3)
-	return ("-" if value < 0 else "") + digits + result + "원"
+	while whole.length() > 3:
+		result = "," + whole.right(3) + result
+		whole = whole.left(-3)
+	return whole + result + ("."+parts[1] if parts.size() > 1 else "")
 
+static func quantity(value: Variant, unit: String) -> String:
+	if value == null:
+		return "미확인"
+	return ("-" if value < 0 else "") + group(str(abs(value)).trim_suffix(".0")) + unit
+
+static func percent(ratio: float) -> String:
+	return quantity(snappedf(ratio*100.0,0.1),"%")
+
+static func money(value: Variant) -> String:
+	return quantity(value,"원")
+
+static func numeric(parent: Node, hint: String, unit: String) -> LineEdit:
+	var line := row(parent,6,true)
+	var input := field(line,hint)
+	label(line,unit,15,MUTED)
+	input.set_meta("unit",unit)
+	input.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	input.text_changed.connect(format_input.bind(input,unit))
+	input.gui_input.connect(numeric_key.bind(input))
+	return input
+
+static func numeric_key(event: InputEvent, input: LineEdit) -> void:
+	if not event is InputEventKey or not event.pressed or input.has_ime_text():
+		return
+	if event.is_action_pressed("ui_paste"):
+		var clip := DisplayServer.clipboard_get().strip_edges().trim_suffix(input.get_meta("unit")).strip_edges()
+		var valid := RegEx.create_from_string("^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)$")
+		input.accept_event()
+		if valid.search(clip) == null or clip.replace(",","").length() > 15:
+			input.tooltip_text = "0 이상의 정수와 올바른 천 단위 쉼표만 사용할 수 있어요."
+			input.add_theme_color_override("font_color",Color(BAD))
+			return
+		input.delete_selection()
+		input.insert_text_at_caret(clip.replace(",",""))
+		return
+	if input.has_selection():
+		return
+	var pos := input.caret_column
+	if event.keycode==KEY_BACKSPACE and pos>0 and input.text[pos-1]==",":
+		input.caret_column -= 1
+	elif event.keycode==KEY_DELETE and pos<input.text.length() and input.text[pos]==",":
+		input.caret_column += 1
+
+static func number(input: LineEdit) -> String:
+	var text := commit(input)
+	var raw := text.replace(",","")
+	if text.is_empty():
+		return ""
+	if raw.length() > 15 or not raw.is_valid_int() or raw.left(1) in ["-","+"] or (text != raw and text != group(raw)):
+		input.grab_focus()
+		return "invalid"
+	return raw
+
+static func format_input(text: String, input: LineEdit, unit: String) -> void:
+	if input.has_ime_text():
+		return
+	input.remove_theme_color_override("font_color")
+	input.tooltip_text = ""
+	var raw := text.replace(",","").strip_edges().trim_suffix(unit).strip_edges()
+	if raw.length() > 15 or (raw != "" and (not raw.is_valid_int() or raw.begins_with("-") or raw.begins_with("+"))):
+		input.add_theme_color_override("font_color",Color(BAD))
+		return
+	var pos := input.caret_column
+	var remaining := text.substr(pos).replace(",","").replace(unit,"").strip_edges().length()
+	while raw.length()>1 and raw.begins_with("0"):
+		raw = raw.substr(1)
+	var formatted := group(raw) if raw else ""
+	if formatted == text:
+		return
+	pos = formatted.length()
+	while remaining > 0 and pos > 0:
+		pos -= 1
+		if formatted[pos] != ",":
+			remaining -= 1
+	input.text = formatted
+	input.caret_column = pos
 
 static func icon(button: Button, name: String) -> void:
 	button.icon = load("res://Assets/ui_"+name+".png")
@@ -140,7 +222,7 @@ static func portrait(parent: Node, index: int, extent: int, color: String) -> vo
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tile := AtlasTexture.new()
-	tile.atlas = load("res://Assets/employee%d.png" % index)
+	tile.atlas = preload("res://Characters/Developer.gd").texture() if index == 5 else load("res://Assets/employee%d.png" % index)
 	tile.region = Rect2(6,1,36,36)
 	picture.texture = tile
 	holder.add_child(picture)

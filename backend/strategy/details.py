@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import Field, model_validator
+from pydantic import Field
 from .business import Record, Strategy, Risk, Text
 
 AXES = ("시장 수요", "경쟁 우위", "수익화 가능성", "실행 가능성", "성장 가능성")
@@ -24,13 +24,6 @@ class Rival(Record):
 
 
 class Hazard(Risk):
-    @model_validator(mode='before')
-    @classmethod
-    def ignore_empty_source_list(cls, value):
-        if isinstance(value, dict) and value.get('source_ids') == []:
-            return {k:v for k,v in value.items() if k != 'source_ids'}
-        return value
-
     likelihood: Level
     impact: Level
     signal: Text
@@ -55,6 +48,10 @@ def evaluate(plan, sources):
         raise ValueError("로드맵에 30·60·90일이 각각 필요합니다.")
     if sorted(x.axis for x in plan.ratings) != sorted(AXES):
         raise ValueError("다섯 평가 항목을 한 번씩 작성하세요.")
+    for risk in plan.risks:
+        risk.source_ids = list(dict.fromkeys(risk.source_ids))
+        if any(not ref.startswith(("S","T")) or ref not in sources for ref in risk.source_ids):
+            raise ValueError("위험에 등록되지 않은 출처가 있습니다.")
     for row in plan.ratings + plan.competitors:
         if set(row.refs) - sources.keys():
             raise ValueError("전략에 등록되지 않은 출처가 있습니다.")
@@ -72,8 +69,9 @@ def evaluate(plan, sources):
 def deliver(plan, total, sources, notes, queries):
     data = plan.model_dump(exclude={"ratings","competitors","roadmap","risks"})
     data["risks"] = [dict(risk=f"{x.risk} (가능성 {x.likelihood}, 영향 {x.impact})",
-                          mitigation=f"조기 신호 · {x.signal} / 대응 · {x.mitigation}") for x in plan.risks]
+                          source_ids=x.source_ids, mitigation=f"조기 신호 · {x.signal} / 대응 · {x.mitigation}") for x in plan.risks]
     cited = {ref for x in plan.ratings + plan.competitors for ref in x.refs}
+    cited.update(ref for risk in plan.risks for ref in risk.source_ids)
     data["source_ids"] = sorted(set(data["source_ids"]) | {i for i in cited if i.startswith("S")})
     data["limitations"].extend(notes)
     data["limitations"].extend(f"전략 검색 참고 [{i}] {sources[i]['url']}" for i in sorted(cited) if i.startswith("T"))
@@ -89,3 +87,4 @@ def deliver(plan, total, sources, notes, queries):
     detail = plan.model_dump(include={"ratings","competitors","roadmap","risks"})
     detail.update(total=total, sources=sources, search_queries=queries, limitations=data["limitations"])
     return result, detail
+
