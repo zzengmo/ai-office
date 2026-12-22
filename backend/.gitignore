@@ -4,3 +4,4 @@ data/*.db-wal
 __pycache__/
 *.py[cod]
 data/prototypes/
+data/showcase/

@@ -99,6 +99,7 @@ class WorkflowRunner:
             raise ValueError(f"Missing stage handlers: {', '.join(sorted(missing))}")
         self.database = database
         self.handlers = dict(handlers)
+        self.designer = None
 
     def recover_interrupted(self):
         with self.database.connection() as db:
@@ -199,6 +200,7 @@ class WorkflowRunner:
         target_customer: str | None = None,
         budget_krw: int | None = None,
         model_settings: Mapping[str, ModelSetting] | None = None,
+        ai_code: bool = False,
     ) -> dict[str, Any]:
         now = utc_now()
         with self.database.transaction() as connection:
@@ -237,6 +239,11 @@ class WorkflowRunner:
 
             final_idea = selected_idea or candidate["title"]
             final_customer = target_customer or candidate["target_customer"]
+            from backend.development.brief import contract
+            mode = connection.execute("SELECT payload FROM office_notes WHERE project_id=? AND kind='mode'", (project_id,)).fetchone()
+            brief = contract(final_idea, bool(mode and json.loads(mode[0]) == "LIVE"),ai_code=ai_code)
+            connection.execute("INSERT OR REPLACE INTO office_notes VALUES (?, 'brief', ?)",
+                               (project_id, json.dumps(brief, ensure_ascii=False)))
             connection.execute(
                 """
                 UPDATE projects
@@ -396,7 +403,7 @@ class WorkflowRunner:
                 (next_status, now, project_id),
             )
             if not resume:
-                connection.execute("DELETE FROM office_notes WHERE project_id=? AND kind IN ('development','build')",(project_id,))
+                # Keeping the approved forecast leaves the reviewed site and its edits valid.
                 report_result = connection.execute(
                     """
                     SELECT results.result_id, results.data_json, tasks.task_id
@@ -659,7 +666,7 @@ class WorkflowRunner:
                 self._validate_input(agent_input)
                 if task_key == "report":
                     from backend.development.runtime import generate
-                    generate(self.database,project_id)
+                    generate(self.database,project_id,designer=self.designer)
                 from backend import trace
                 with trace.recording(self.database, project_id, task_key,
                                      {k: agent_input.previous_results[k] for k in DEPENDENCIES[task_key]}):
@@ -973,6 +980,8 @@ class WorkflowRunner:
                     ),
                 )
             if task_key == "report":
+                ready=connection.execute("""SELECT json_extract(payload,'$.verified') FROM office_notes
+                                         WHERE project_id=? AND kind='development'""",(project_id,)).fetchone()
                 connection.execute(
                     """
                     UPDATE projects SET status = 'completed', updated_at = ?
@@ -986,7 +995,7 @@ class WorkflowRunner:
                     event_type="project_completed",
                     task_id=task_id,
                     result_id=result_id,
-                    message="최종 보고서를 저장하고 프로젝트를 완료했습니다.",
+                    message="보고서와 검수한 결과물을 저장했습니다." if ready and ready[0] else "보고서 저장 · 결과물 제작 범위 조정 필요",
                     created_at=now,
                 )
 

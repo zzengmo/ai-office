@@ -8,7 +8,7 @@
 #shortTitle{margin:6px 0 16px}
 #shortLines{margin:8px 0;resize:vertical}
 #shorts video{display:block;margin-bottom:14px}
-#shorts section{min-width:0}
+#products button{white-space:nowrap}#products td{padding:7px}#products input{padding:8px}#shorts section{min-width:0}
 #shorts button,#shorts .btn{margin:5px 4px 5px 0}
 #shorts button:disabled{opacity:.6;cursor:wait}
 </style>
@@ -25,7 +25,7 @@ const bar=(n,m)=>'<div class="bar"><i style="width:'+pct(n,m)+'%;background:'+(n
 const row=x=>'<div class="row">'+x+'</div>',panel=x=>'<section>'+x+'</section>',title=(n,t)=>tab==='report'?'<h2><span class="num">'+n+'</span>'+t+'</h2>':t===names[tab]?'':'<h2>'+t+'</h2>',note=x=>'<div class="note">'+x+'</div>',warn=x=>'<div class="warn">'+x+'</div>',small=x=>'<small>'+x+'</small>',link=(k,t)=>'<a class="btn" href="#'+k+'">'+t+' →</a>',stat=(k,v,b=false)=>'<div>'+small(k)+'<span class="stat '+(b?'bad':'')+'">'+v+'</span></div>',grid=x=>'<div class="grid">'+x+'</div>'
 function table(cols,rows,cls=''){return rows.length?'<div class="scroll"><table class="'+cls+'"><thead><tr>'+cols.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':small('확인된 항목 없음')}
 async function api(path,body){
- const res=await fetch(base+'/'+path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Office-Action':'shorts'},body:JSON.stringify(body)}:{cache:'no-store'})
+ const res=await fetch(base+'/'+path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Office-Action':path==='development/release'?'release':path==='development/code'?'develop':path==='development/github'?'github':'shorts'},body:JSON.stringify(body)}:{cache:'no-store'})
  if(!res.ok){let d=await res.json().catch(()=>({}));throw Error(typeof d.detail==='string'?d.detail:'요청을 처리할 수 없습니다. 입력값과 승인 상태를 확인하세요.')}
  return res.json()
 }
@@ -94,8 +94,8 @@ function snapshot(k,d){
 }
 function overview(){
  const t=S.tasks.find(x=>['running','failed'].includes(x.status)),done=S.status==='completed'
- const msg={completed:['사업계획서가 준비됐어요','가격과 비용 가정을 읽고, 오늘 확인할 일을 정하세요.','report','계획서 검토'],awaiting_confirmation:['어떤 고객의 문제를 풀까요?','후보의 근거를 비교한 뒤 사무실에서 주제와 예산을 확정하세요.','discover','후보 비교'],awaiting_finance_approval:['예산 안에서 버틸 수 있을까요?','수요가 줄었을 때의 손실을 확인하고 가격과 비용을 조정하세요. 승인하면 마케팅 계획을 작성합니다.','finance','재무 조건 검토'],failed:['업무가 중단됐어요',t?.error||'연결과 모델 설정을 확인하세요.',t?.task_key,'실패 내용']}[S.status]||[(names[t?.task_key]||'다음 단계')+' 진행 중',t?.message||'담당자를 기다리는 중입니다.',t?.task_key,'진행 내역']
- return '<div class="lead">'+small('다음 행동　/　'+S.progress+'%')+'<h2>'+msg[0]+'</h2><p>'+esc(msg[1])+'</p>'+(msg[2]?link(msg[2],msg[3]):'')+(done?' '+link('tasks','실행 목록')+' '+link('development','웹 데모'):'')+'</div>'+panel('<h3>담당자별 진행 상황</h3>'+bar(S.progress,100)+Object.keys(names).map((k,i)=>{
+ const msg={completed:N.development?.status==='unsupported'?['보고서 완성 · 제작 범위 조정 필요',N.development.message,'development','범위 확인']:[N.release?.status==='published'&&N.release?.version===N.development?.version?'검수본을 공개했어요':'결과물이 준비됐어요',N.brief?.summary||'실행 파일과 검수 기록을 확인하세요.','development','결과물 열기'],awaiting_confirmation:['어떤 고객의 문제를 풀까요?','후보의 근거를 비교한 뒤 사무실에서 주제와 예산을 확정하세요.','discover','후보 비교'],awaiting_finance_approval:['예산 안에서 버틸 수 있을까요?','수요가 줄었을 때의 손실을 확인하고 가격과 비용을 조정하세요. 승인하면 마케팅 계획을 작성합니다.','finance','재무 조건 검토'],failed:['업무가 중단됐어요',t?.error||'연결과 모델 설정을 확인하세요.',t?.task_key,'실패 내용']}[S.status]||[(names[t?.task_key]||'다음 단계')+' 진행 중',t?.message||'담당자를 기다리는 중입니다.',t?.task_key,'진행 내역']
+ return '<div class="lead">'+small('다음 행동　/　'+S.progress+'%')+'<h2>'+msg[0]+'</h2><p>'+esc(msg[1])+'</p>'+(msg[2]?link(msg[2],msg[3]):'')+(done?' '+link('tasks','실행 목록')+' '+link('report','계획서 검토'):'')+'</div>'+panel('<h3>담당자별 진행 상황</h3>'+bar(S.progress,100)+Object.keys(names).map((k,i)=>{
  let task=S.tasks.find(x=>x.task_key===k),count=Object.keys(N[k]?.sources||{}).length
  return row('<div class="line"><a href="#'+k+'"><b>0'+(i+1)+'　'+names[k]+'</b>　'+purposes[i]+'</a>'+small((count?count+'건 · ':'')+(k==='finance'&&F?.approval_required?'승인 대기':states[task?.status]||'대기'))+'</div>'+(task?.status==='running'?queries(k):''))
  }).join(''))+panel('<h3>처음 입력한 아이디어</h3>'+esc(P.prompt)+'<br>'+small('대상 고객 · '+esc(P.target_customer||'미정')+'　보유 자본 · '+won(P.budget_krw)))
@@ -140,7 +140,8 @@ function analysis(v){
  const t=terms(v),b=v.rows[2],p=b.profit_krw,be=b.break_even_customers,fx=t.fixed+t.marketing,margin=t.price-t.unit,uncertain=!fx||!t.unit||!t.price
  const cash=t.budget==null||t.startup==null?null:t.budget-t.startup
  const points=Array.from({length:13},(_,i)=>cash+i*p),lo=Math.min(...points,0),hi=Math.max(...points,0),y=a=>110-90*(a-lo)/Math.max(1,hi-lo)
- const missing=uncertain?'0원 항목이 있습니다. 미확인 원가가 0원으로 잡혔다면 이익이 과대 계산됩니다. 견적 전 수익성 판단을 보류하세요.':''
+ const missing=uncertain&&!v.game?'0원 항목이 있습니다. 미확인 원가가 0원으로 잡혔다면 이익이 과대 계산됩니다. 견적 전 수익성 판단을 보류하세요.':''
+ if(!b.revenue_krw&&!b.cost_krw&&!v.game)return warn('매출·비용 미산정 · 저장된 0원은 실제 손익이 아닙니다. 단가와 수요, 원가를 입력해 비교하세요.')
  return (missing?warn(missing):'')+grid(stat('월 예상 매출',won(b.revenue_krw))+stat('월 총비용',won(b.cost_krw))+stat('월 영업손익'+(uncertain?' · 임시':''),won(p),p<0))+
  '<div class="row">'+grid(stat('손익분기 고객',be==null?'도달 불가':num(be)+'명',be==null)+stat('손익분기 매출',be==null?'도달 불가':won(be*t.price))+stat('초기비 회수',t.startup==null?'산정 보류':!t.startup?'초기비 없음':p<=0?'회수 불가':Math.ceil(t.startup/p)+'개월'))+'</div>'+
  (margin<=0?warn('단가가 고객당 변동비 이하입니다. 판매량만 늘려서는 이익을 낼 수 없습니다.'):'')+
@@ -152,11 +153,42 @@ function analysis(v){
  '<h3>계산 조건 · 프로그램 계산</h3>'+note('매출 = '+won(t.price)+' × '+num(t.customers)+'명<br>비용 = '+won(t.fixed)+' + 홍보 '+won(t.marketing)+' + '+won(t.unit)+' × '+num(t.customers)+'명<br>손익 = 매출 − 비용　/　분기 고객 = 고정비 합계 '+won(fx)+' ÷ 고객당 이익 '+won(margin)+' (올림)<br>분기 매출 = 분기 고객 × 단가　/　회수 개월 = 초기비 ÷ 양수 월 손익 (올림)<br>잔액 = 보유 자본 − 초기비 + 월 손익 × 개월 수. 수요·단가 일정, 월내 결제, 홍보 한도 전액 지출 가정. 세금·대출·수금 지연 별도.')+
  '<h3>적용 근거와 한계</h3>'+finding(v.option.basis)+row(cite(v.option.tradeoff))
 }
+const driverNames={views:'한 명당 일일 광고 노출 수',ecpm:'광고 1,000회당 매출 (원)',monthly_ratio:'월 사용자 ÷ 일 사용자 (배)',payers_per_thousand:'월 사용자 1,000명 중 결제자',spend:'월 결제자당 결제액 (원)'}
+function gameTable(game){
+ return table(['수요 가정','일 활성 사용자','광고 매출','아이템 매출','월 비용','월 손익'],game.rows.map(r=>[esc(r.label),num(r.dau)+'명',won(r.ads),won(r.purchases),won(r.cost),'<b class="'+(r.profit<0?'bad':'ok')+'">'+won(r.profit)+'</b>']))+
+  note('손익분기 일일 활성 사용자 '+(game.rows[1].breakeven==null?'산정 불가':num(game.rows[1].breakeven)+'명')+' · 월 30일 기준, 각 수익원은 일일 활성 사용자 1명당 월 환산액을 원 단위로 반올림합니다.')
+}
+function gameFinance(v,pending){
+ const g=v.game||N.game_example
+ if(!g)return ''
+ const historical=!v.game
+ const fields=historical?{...driverNames,dau:'일 활성 사용자',fixed:'월 운영비 (원)',marketing:'월 홍보비 (원)',unit:'DAU당 변동비 (원)'}:driverNames
+ return panel('<h3>웹게임 수익 시뮬레이션</h3>'+warn('검증 전 가정입니다. 실제 광고 수익, 구매 전환, 서버비는 운영 결과로 교체하세요. '+(historical?'아래는 별도 비교용으로 기존 승인안은 유지됩니다.':''))+
+  '<div class="fields">'+Object.entries(fields).map(([k,n])=>'<label>'+n+'<input data-driver="'+k+'" inputmode="numeric" value="'+num(g.inputs[k])+'" '+(historical||pending?'':'disabled')+'></label>').join('')+'</div>'+
+  '<p>'+small('광고 매출 = 일 활성 사용자 × 일 노출 수 × 30 × 광고 단가 ÷ 1,000<br>아이템 매출 = 월 활성 사용자 × 결제율 × 월 결제자당 결제액')+'</p><div id="game-table">'+gameTable(g)+'</div>')
+}
+function drivers(){
+ return Object.fromEntries([...document.querySelectorAll('[data-driver]')].map(el=>[el.dataset.driver,readNumber(el)]))
+}
+function developerTools(){
+ const d=N.development,log=N.worklog||[]
+ const review=log.length?panel('<h3>개발 작업 기록</h3>'+log.slice(-15).reverse().map(item=>row('<b>v'+num(item.version)+' · '+esc(item.role)+' / '+esc(item.event)+'</b>　'+small(esc(item.at))+'<br>'+esc(item.detail))).join('')):''
+ if(readonly||S.status!=='completed'||!d)return review
+ const panelBody=N.mode==='LIVE'?'<p>요구사항을 적으면 새 버전을 작성하고 PC·모바일 조작을 검사합니다. 기존 소스와 요청이 설정한 AI 모델로 전달됩니다.</p>'+
+  '<textarea id="code-request" style="width:100%;font:inherit;padding:14px" rows="4" maxlength="1000" placeholder="예) 세 개의 허브를 조합해 물약을 만들고 레시피를 발견하는 퍼즐을 추가해 줘"></textarea>'+
+  '<button id="develop" class="primary">AI 개발 · 검수 시작</button><p id="code-state" role="status"></p>'+
+  small('설계 1회, 코드 작성·수정 최대 3회 · 모델 사용료 발생 · 검수 실패 시 기존 버전 유지. 외부 API와 실거래는 연결하지 않습니다.'):
+  note('DEMO에서는 로컬 제작 도구가 동작합니다. 새로운 종류의 제품을 직접 설계하고 코드로 작성하려면 LIVE에서 시작하세요.')
+ return panel('<h3>AI 개발실</h3>'+panelBody+(d.rules?'':'<div id="game-history"></div>'))+review
+}
+
 function finance(){
  let pending=F.approval_required,v=pending?F.review[choice]:F.approved,t=terms(v)
+ if(v.game)Object.assign(labels,{customers:'일 활성 사용자(DAU)',price:'DAU당 월 환산 매출',unit:'DAU당 월 변동비'})
  original=t
- let edits=Object.entries(t).map(([k,n])=>'<label>'+labels[k]+' ('+(k==='customers'?'명':'원')+')<input data-term="'+k+'" type="text" inputmode="numeric" min="0" max="'+(k==='customers'?1000000:1000000000)+'" step="1" placeholder="미확인" value="'+(n==null?'':num(n))+'"><small id="origin-'+k+'">'+origin(v,k)+'</small></label>').join('')
- return title('07',pending?'재무 조건 검토':'승인한 재무설계')+(pending?panel('<div class="line"><h3>기준안 선택</h3><select id="choice"><option value="final">검토 후</option><option value="before" '+(choice==='before'?'selected':'')+'>검토 전</option></select></div><p>'+esc(v.option.name)+' · '+esc(v.option.action)+'</p><div class="fields">'+edits+'</div>'+note('변경 즉시 다시 계산합니다. 승인 전에는 저장되지 않습니다. 비어 있는 금액과 0원은 다릅니다.')):
+ const conservative=!!v.game||v.option.name.includes('의류 판매 가정')
+ let edits=Object.entries(t).map(([k,n])=>'<label>'+labels[k]+' ('+(k==='customers'?'명':'원')+')<input data-term="'+k+'" '+(v.game&&k==='price'?'readonly':'')+' type="text"  inputmode="numeric" min="0" max="'+(k==='customers'?1000000:1000000000)+'" step="1" placeholder="미확인" value="'+(n==null?'':num(n))+'"><small id="origin-'+k+'">'+origin(v,k)+'</small></label>').join('')
+ return title('07',pending?'재무 조건 검토':'승인한 재무설계')+gameFinance(v,pending)+(pending?panel('<div class="line"><h3>기준안 선택</h3><select id="choice"><option value="final">'+(conservative?'기준 가정':'검토 후')+'</option><option value="before" '+(choice==='before'?'selected':'')+'>'+(conservative?'보수적 가정':'검토 전')+'</option></select></div><p>'+esc(v.option.name)+' · '+esc(v.option.action)+'</p><div class="fields">'+edits+'</div>'+note('변경 즉시 다시 계산합니다. 승인 전에는 저장되지 않습니다. 비어 있는 금액과 0원은 다릅니다.')):
  panel('<h3>'+esc(v.option.name)+'</h3>'+table(['입력 항목','확정 조건','입력 근거'],Object.entries(t).map(([k,n])=>[labels[k],k==='customers'?num(n)+'명':won(n),origin(v,k)]))))+
  '<section id="calc">'+analysis(v)+'</section>'+feedback()+
  (pending?'<section class="sticky"><div class="actions"><span id="hint">'+(F.approved?'LIVE 재승인 시 모델 사용료가 발생합니다.':'조건 확인 후 승인하세요.')+'</span><button id="approve" class="primary">'+(F.approved?'재승인 · 마케팅 다시 생성':'승인하고 마케팅 시작')+'</button></div></section>':'')
@@ -164,7 +196,7 @@ function finance(){
 function origin(v,k){return terms(v)[k]==null?'추가 확인 필요':k==='budget'||v.changed?.includes(k)?'사용자 입력':N.mode==='DEMO'?'예시 가정':F.actuals.length?'실적 검토 후 가정':'AI 추정 · 검증 필요'}
 function feedback(){
  const r=F.review
- return panel('<h3>전략과 재무가 검토한 조건</h3>'+table(['대안','가격','월 고객','월 손익'],F.options.map(a=>[esc(a.option.name),won(a.option.price),a.option.customers+'명',won(a.rows[2].profit_krw)]))+
+ return panel('<h3>전략과 재무가 검토한 조건</h3>'+table(['대안',F.review.final.game?'DAU당 월 매출':'가격',F.review.final.game?'일 활성 사용자':'월 고객','월 손익'],F.options.map(a=>[esc(a.option.name),won(a.option.price),a.option.customers+'명',won(a.rows[2].profit_krw)]))+
  r.rounds.map(x=>row('<b>재무 의견 · </b>'+cite(x.audit.concern)+'<br>'+cite(x.audit.request)+'<br><b>'+(x.accepted?'수정 반영':'기존안 유지')+' · </b>'+cite(x.reason)+'<br>'+small('검토 전 → 제안 후 월 손익　'+won(x.before.rows[2].profit_krw)+' → '+won(x.after.rows[2].profit_krw)))).join('')+
  (N.finance?.baseline?'<h3>최초 원가 조사 · 최종 가정과 다를 수 있음</h3>'+N.finance.baseline.assumptions.filter(v=>!v.includes('://')).map(v=>row(finding(v))).join(''):'')+
  (F.actuals.length?table(['월','예상 손익','실제 손익','차이'],F.actuals.map(x=>[esc(x.month),won(x.expected.profit),won(x.actual.profit),won(x.delta.profit)])):''))
@@ -196,13 +228,14 @@ async function showShorts(){
  const mount=$('shorts')
  if(!mount)return
  try{
-  const {current:c,connected,suggestion,history}=await api('shorts')
+  const {current:c,connected,recordable,suggestion,history}=await api('shorts')
   if(!mount.isConnected)return
   const draft=c.revision?c:suggestion
   const url=base+'/shorts/media/'+c.revision+'/'
   const stats=c.stats
   const editor='<h2>대본과 내레이션</h2><label>영상 제목<input style="width:100%" maxlength="66" id="shortTitle" value="'+esc(draft.title)+'"></label>'+
     '<p><label>장면별 문장 · 3~6줄, 한 줄당 66자 이내<textarea style="box-sizing:border-box;width:100%;font:inherit;padding:14px" id="shortLines" rows="8">'+esc(draft.lines.join('\n'))+'</textarea></label></p>'+
+    (recordable?'<label><input id="record-screen" type="checkbox" style="width:auto" '+(c.record_screen?'checked':'')+'> 검수본 실제 조작 화면 8초 자동 녹화</label>':'')+
     '<button class="primary" id="produce">세로 영상 만들기</button> <button id="suggest">추천 대본 적용</button><p id="renderState" role="status"></p>'
   const video=c.revision?'<video style="width:100%;max-height:520px;background:#11142b;border-radius:16px" controls preload="metadata" src="'+url+'short.mp4"></video>'+
     '<p>'+esc(c.title)+' · '+num(c.seconds)+'초</p><a class="btn" download href="'+url+'short.mp4">MP4 저장</a> <a class="btn" download href="'+url+'captions.srt">자막 저장</a>':''
@@ -233,7 +266,8 @@ async function showShorts(){
    }catch(e){message.textContent=e.message}
    finally{controls.forEach(el=>el.disabled=false)}
   }
-  $('produce').onclick=()=>submit('render',{title:$('shortTitle').value,lines:$('shortLines').value.split('\n').map(x=>x.trim()).filter(Boolean)})
+  if($('record-screen'))$('record-screen').onchange=edited
+  $('produce').onclick=()=>submit('render',{record_screen:!!$('record-screen')?.checked,title:$('shortTitle').value,lines:$('shortLines').value.split('\n').map(x=>x.trim()).filter(Boolean)})
   if($('upload'))$('upload').onclick=()=>{
    if(confirm('현재 미리보기 영상을 연결한 YouTube 계정에 비공개로 업로드할까요?'))submit('upload',{revision:c.revision,visibility:'private'})
   }
@@ -243,14 +277,14 @@ async function showShorts(){
 
 function render(){
  ++seq;clearTimeout(timer);ready=false
- let pages={home:'진행 상황',...names,development:N.development?.status==='unsupported'?'개발 · 제작 범위':'개발 · 웹 데모',shorts:'쇼츠 스튜디오',tasks:'실행 목록',sources:'자료실'}
+ let pages={home:'진행 상황',...names,development:N.development?.status==='unsupported'?'개발 · 제작 범위':'결과물 · 검수 · 공개',shorts:'쇼츠 스튜디오',tasks:'실행 목록',sources:'자료실'}
  tab=location.hash.slice(1);if(!Object.hasOwn(pages,tab))tab='home'
  $('nav').innerHTML='<strong class="logo">AI <span style="color:#8ee7ce">OFFICE</span></strong><a href="../../">프로젝트 · 비교</a>'+Object.entries(pages).map(([k,t],i)=>(i===1?small('업무 단계'):i===7?small('실행과 검증'):'')+'<a href="#'+k+'" class="'+(k===tab?'active':'')+'">'+(i>0&&i<7?'0'+i+'　':'')+t+'</a>').join('')
  $('head').innerHTML='<b>'+(readonly?'저장본 · ':'')+mode()+'</b><span>자료 '+Object.keys(sources).length+'건　·　'+S.progress+'%　<button id="refresh">새로고침</button> '+(tab==='report'&&S.status==='completed'?'<button class="primary" id="print">인쇄 / PDF 저장</button>':'')+'</span>'
  let body='',task=S.tasks.find(t=>t.task_key===tab),heading=tab==='home'?P.selected_idea||P.prompt:tab==='report'&&D.report?D.report.title:pages[tab]
  if(tab==='home')body=overview()+(S.status==='awaiting_confirmation'?panel('<a class="btn" href="../../?choose='+encodeURIComponent(P.project_id)+'">후보 선택 · 예산 입력 →</a>'):'')+usageSummary()
  else if(tab==='shorts')body=S.status==='completed'?'<div id="shorts">대본 준비 중…</div>':panel('사업계획서가 완성되면 쇼츠를 제작할 수 있습니다.')
- else if(tab==='development')body=prototypeSection()+gameEditor()
+ else if(tab==='development')body=prototypeSection()+gameEditor()+developerTools()+deliveryPanel()
  else if(tab==='sources')body=library(true)
  else if(tab==='tasks')body=roadmap()+(D.finance&&F?feedback():'')
  else if(!D[tab]||tab==='report'&&S.status!=='completed')body=panel('<h3>'+purposes[Object.keys(names).indexOf(tab)]+'</h3>'+esc(task?.error||task?.message||'이전 단계 완료 후 시작합니다.')+queries(tab)+'<p>'+link('home','진행 상황 보기')+'</p>')+handoff(tab)
@@ -261,16 +295,163 @@ function render(){
  }
  $('view').innerHTML='<h1>'+esc(heading)+'</h1>'+(S.status==='failed'?warn('실패한 업무부터 다시 시작할 수 있습니다. LIVE에서는 사용료가 발생할 수 있습니다. <button id="retry">재시도</button>'):'')+body
  if(readonly)document.querySelectorAll('input').forEach(el=>el.disabled=true)
+ if(!readonly&&tab==='home'){
+  $('view').insertAdjacentHTML('beforeend','<div id="teams"></div>')
+  showOperations($('teams'))
+ }
+ if(!readonly&&tab==='development'&&N.development?.verified){
+  $('view').insertAdjacentHTML('beforeend','<div id="git"></div>')
+  showOperations($('git'))
+ }
  if(tab==='shorts')showShorts()
  if($('game-history'))showGameHistory($('game-history'))
+ if($('publish-panel')){showRelease();setupQuotes()}
  if($('approve'))ready=true
 }
+async function showOperations(mount){
+ try{
+  const op=await api('operations')
+  if(mount.id==='teams'){
+   const labels={...states,unsupported:'범위 확인',approval:'실행 대기'}
+   mount.innerHTML=panel('<h3>총괄 업무 현황</h3>'+small('3개 부서의 15개 역할 · 실제 업무 기록과 도구 실행 기준')+
+    grid(op.teams.map(t=>'<div><h3>'+esc(t.team)+'</h3>'+t.jobs.map(([role,tool,state])=>row('<b>'+esc(role)+'</b>　'+esc(labels[state]||state)+'<br>'+small(esc(tool)))).join('')+'</div>').join('')))
+   return
+  }
+  const d=N.development,done=op.snapshot.request?.version===d.version&&op.repository===op.snapshot.request?.repository
+  mount.innerHTML=panel('<h3>GitHub 버전 보관</h3>'+(done?note(esc(op.snapshot.path)+' · '+esc(op.snapshot.commit)):
+    op.repository?warn(esc(op.repository)+' 저장소의 기본 브랜치에 검수된 소스 ZIP을 추가합니다. 공개 저장소에서는 누구나 다운로드할 수 있습니다.')+'<button id="snapshot">v'+d.version+' 소스 전송 승인</button><p id="git-result"></p>':
+    small('선택 기능 · .env에 AI_OFFICE_GITHUB_REPO와 AI_OFFICE_GITHUB_TOKEN을 설정하고 다시 시작하세요.')))
+  if(mount.querySelector('#snapshot'))mount.querySelector('#snapshot').onclick=async e=>{
+   if(!confirm(op.repository+' 저장소에 이 버전의 ZIP을 전송할까요?'))return
+   e.target.disabled=true
+   try{await api('development/github',{repository:op.repository,version:d.version,digest:d.digest});await showOperations(mount)}
+   catch(error){mount.querySelector('#git-result').textContent=error.message;e.target.disabled=false}
+  }
+ }catch(e){mount.textContent=e.message}
+}
+function deliveryPanel(){
+ const d=N.development,brief=N.brief
+ if(!d)return panel(brief?'<h3>'+esc(brief.title)+'</h3>'+esc(brief.scope)+note(esc(brief.detail)):'주제를 확정하면 제작 범위가 표시됩니다.')
+ if(d.status==='unsupported'||readonly)return ''
+ const ledger=panel('<h3>자동 검수 기록</h3>'+small('버전 '+d.version+'　·　'+esc(d.created)+'　·　'+(d.engine==='agent'?'AI 코드 작성':d.engine==='structured'?'AI 맞춤 설계':'규칙 기반 제작'))+
+   note(esc(d.checks?.join('　/　')||'이전 버전 · 검수 항목 미기록'))+
+   (d.repairs?.length?warn('자동 수정 및 재검수 '+d.repairs.length+'회'):''))
+ return ledger+(d.kind==='apparel'?storeEditor(d)+sourcingPanel():d.kind==='portfolio'?profileEditor(d):'')+linkEditor(d)+
+  panel('<h3>웹 공개</h3><div id="publish-panel">공개 설정 확인 중…</div>')
+}
+function profileEditor(d){
+ return panel('<h3>홈페이지 편집</h3>'+[['brand','이름'],['headline','제목'],['intro','소개']].map(([k,label])=>'<label>'+label+' <input id="profile-'+k+'" value="'+esc(d[k])+'"></label>').join('')+
+ '<label>작업 분야 · 한 줄에 하나씩<textarea style="width:100%" id="services" rows="5">'+esc(d.services.join('\n'))+'</textarea></label>'+
+ '<button class="primary" id="save-profile">소개 수정·검수</button><p id="profile-status" role="status"></p>')
+}
+function linkEditor(d){
+ const game=['idle','runner','bakery','quiz','dodge','collection'].includes(d.kind)
+ return panel('<h3>'+(game?'수익화 · 후원 또는 제휴 링크':'주문·문의 외부 링크')+'</h3><p>운영 중인 '+(game?'후원 페이지나 제휴 상품':'외부 스토어나 문의 양식')+'로 연결합니다. 주소를 비우면 버튼이 제거됩니다.</p>'+
+ '<label>버튼 문구 <input id="link-label" maxlength="40" value="'+esc(d.link?.label||(game?'제작자 후원하기':'문의하기'))+'"></label>'+
+ '<label>공개할 HTTPS 주소 <input type="url" id="link-url" placeholder="https://…" value="'+esc(d.link?.url||'')+'"></label>'+
+ '<button class="primary" id="save-link">링크 반영·검수</button><p id="link-status" role="status"></p>'+small('버튼은 새 탭에서 열립니다. 주문서나 결제 정보는 전송하지 않습니다.'))
+}
+function productRow(it){
+ const field=(v,k,type='text')=>'<input style="width:100%;min-width:68px" aria-label="'+k+'" type="'+type+'" value="'+esc(v)+'" '+(type==='number'?'min="0" step="1"':'')+'>'
+ return '<tr>'+[field(it.name,'상품명'),field(it.color,'색상'),field(it.price,'가격','number'),...it.stock.map((n,i)=>field(n,'SML'[i],'number')),'<button data-delete>삭제</button>'].map(s=>'<td>'+s+'</td>').join('')+'</tr>'
+}
+function storeEditor(d){
+ return panel('<h3>상품 관리</h3><p>같은 상품명에 다른 색상을 추가하면 상세 화면에서 색상을 선택할 수 있습니다. 재고 0은 품절로 표시됩니다.</p>'+
+  '<label>브랜드명 <input id="brand-name" maxlength="24" value="'+esc(d.brand)+'"></label>'+
+  '<div class="scroll"><table style="min-width:710px"><thead><tr><th>상품명</th><th>색상</th><th>가격(원)</th><th>S</th><th>M</th><th>L</th><th></th></tr></thead><tbody id="products">'+d.products.map(productRow).join('')+'</tbody></table></div>'+
+  '<button id="add-product">상품 추가</button> <button id="save-products" class="primary">새 버전 제작·검수</button><p id="catalog-status" role="status"></p>'+
+  small('초기 상품과 재고는 예시입니다. 변경 후 이전 버전은 유지되며 공개 사이트 반영에는 별도 승인이 필요합니다.'))
+}
+function sourcingPanel(){
+ const s=N.sourcing
+ if(!s)return ''
+ const rows=s.rows.map(r=>[ref(r.id)+' '+esc(r.title),...s.fields.map(k=>esc(r.excerpts[k]))])
+ return panel('<h3>사입 준비　/　내부 자료</h3>'+s.steps.map((step,i)=>row('<b>0'+(i+1)+'</b>　'+esc(step))).join('')+
+ '<p>사입 경로 둘러보기　<a href="https://www.apmstyle.com/ko/" target="_blank" rel="noopener noreferrer">apM 동대문 안내 ↗</a>　<a href="https://play.google.com/store/apps/details?hl=ko&amp;id=net.deali.ssmarket" target="_blank" rel="noopener noreferrer">신상마켓 앱 안내 ↗</a></p>'+
+ '<h3>공급처 비교</h3>'+(rows.length?warn('검색 발췌입니다. 자료 번호를 눌러 원문을 확인한 뒤 거래처에 조건을 문의하세요.')+table(['검색 자료',...s.fields],rows):warn(N.mode==='DEMO'?'DEMO에서는 도매 검색을 하지 않습니다. LIVE로 시작하면 출처별 조건을 수집합니다.':'확인 가능한 도매 조건을 찾지 못했습니다. 견적 회신을 받아 비교표를 채우세요.'))+
+ '<h3>초도 견적 비교</h3>'+small('견적 회신을 입력하면 부대비용을 포함한 총비용을 계산합니다. 이 기기에만 저장됩니다.')+
+ table(['후보','단가(원)','수량','부대비용(원)','합계'],[0,1,2].map((n)=>['<input class="quote" aria-label="후보" placeholder="업체 '+(n+1)+'">',...['단가','수량','부대비용'].map(k=>'<input class="quote" aria-label="'+k+'" type="number" min="0" step="1" style="width:106px">'),'<b id="sum'+n+'">—</b>']))+
+ '<h3>문의 초안</h3><p style="white-space:pre-line">'+esc(s.inquiry)+'</p><a class="btn" href="'+base+'/development/sourcing">사입 비교표·문의서 ZIP ↓</a>')
+}
+function setupQuotes(){
+ const fields=[...document.querySelectorAll('.quote')],key=base+'-quotes'
+ if(!fields.length)return
+ let saved=[]
+ try{saved=JSON.parse(localStorage.getItem(key)||'[]')}catch{}
+ const update=()=>{
+  const values=fields.map(el=>el.value)
+  for(let n=0;n<3;n++){
+   let [p,q,c]=values.slice(4*n+1,4*n+4)
+   $('sum'+n).textContent=p&&q&&[p,q,c||0].every(x=>Number.isSafeInteger(+x)&&+x>=0)&&+q>0&&Number.isSafeInteger(p*q+Number(c))?won(p*q+Number(c)):'—'
+  }
+  try{localStorage.setItem(key,JSON.stringify(values))}catch{}
+ }
+ fields.forEach((el,i)=>{el.value=saved[i]||'';el.oninput=update});update()
+}
+async function showRelease(){
+ const holder=$('publish-panel'),d=N.development
+ try{
+  const {configured,release:r}=await api('development/release')
+  const same=r.version===d.version&&r.digest===d.digest
+  const published=same&&r.status==='published'
+  const address=/^https:\/\/[a-zA-Z0-9-]+\.netlify\.app\/$/.test(r.url)?r.url:''
+  holder.innerHTML=note(published?'공개 주소와 검수본 일치 · v'+r.version+' · '+esc(r.verified_at):same&&r.status==='pending'?'파일 전송 완료 · 공개 주소 확인 대기':'v'+d.version+' · 공개 전 검토 필요')+
+   (address?'<p><a target="_blank" rel="noopener noreferrer" href="'+esc(address)+'">'+esc(address)+' ↗</a>　'+(same?'':'다른 버전이 배포된 주소')+'</p>':'')+
+   (same&&address?'<button id="verify-site">공개 주소 다시 확인</button> ':'')+
+   (!d.verified||!d.digest?warn('검수본을 다시 제작하세요.'):published?'':!configured?
+   warn('자동 공개를 사용하려면 프로젝트 .env에 NETLIFY_AUTH_TOKEN을 설정한 뒤 AI OFFICE를 다시 시작하세요. 소스 ZIP으로 직접 배포할 수도 있습니다.'):
+   r.status==='pending'&&same?'':warn('Netlify에서 누구나 접근할 수 있는 사이트로 공개됩니다. 화면과 소스에 공개해도 되는 내용만 있는지 확인하세요. 호스팅 요금이 발생할 수 있습니다.')+
+    '<button id="publish-site" class="primary">v'+d.version+' 검수본 공개 승인</button>')+
+   '<p id="publish-status" role="status"></p>'+small('고객용 index.html만 전송합니다. 사업계획서·사입 자료·API 키는 배포에 포함하지 않습니다.')
+ }catch(e){holder.textContent=e.message}
+}
+async function deliveryAction(el){
+ if(el.hasAttribute('data-delete')){el.closest('tr').remove();return}
+ if(el.id==='add-product'){
+  $('products').insertAdjacentHTML('beforeend',productRow({name:'',color:'',price:0,stock:[0,0,0]}));return
+ }
+ const d=N.development
+ if(el.id==='save-link'||el.id==='save-profile'){
+  const key=el.id.slice(5),status=$(key+'-status')
+  const body=key==='link'?{url:$('link-url').value.trim()||null,label:$('link-label').value.trim()}:
+   {brand:$('profile-brand').value.trim(),headline:$('profile-headline').value.trim(),intro:$('profile-intro').value.trim(),services:$('services').value.split('\n').map(x=>x.trim()).filter(Boolean)}
+  try{
+   status.textContent='새 버전을 검수하고 있습니다.';el.disabled=true
+   await api('development/'+key,{...body,version:d.version});await load()
+  }catch(e){status.textContent=e.message}finally{el.disabled=false}
+  return
+ }
+ if(el.id==='save-products'){
+  const status=$('catalog-status')
+  try{
+   const products=[...$('products').rows].map(row=>{
+    const [name,color,price,...stock]=[...row.querySelectorAll('input')].map(i=>i.value.trim())
+    if(!name||!color||[price,...stock].some(v=>!v||!Number.isInteger(+v)||+v<0))throw Error('상품명과 색상을 입력하고 가격과 재고를 0 이상의 정수로 지정하세요.')
+    return {name,color,price:+price,stock:stock.map(Number)}
+   })
+   if(!products.length||products.length>18)throw Error('상품은 1~18개까지 등록하세요.')
+   status.textContent='재고와 주문서 저장을 확인하고 있습니다.';el.disabled=true
+   await api('development/catalog',{brand:$('brand-name').value.trim(),version:d.version,products})
+   await load()
+  }catch(e){status.textContent=e.message}finally{el.disabled=false}
+  return
+ }
+ const action=el.id==='publish-site'?'publish':'verify'
+ if(action==='publish'&&!confirm('v'+d.version+' 고객용 웹페이지를 Netlify에 공개합니다. 기존 사이트가 있으면 현재 버전으로 교체합니다. 계속할까요?'))return
+ const mount=$('publish-status')
+ try{
+  el.disabled=true;mount.textContent='공개 주소를 확인하는 중입니다.'
+  await api('development/release',{action,version:d.version,digest:d.digest})
+  await load()
+ }catch(e){mount.textContent=e.message}finally{el.disabled=false}
+}
+
 function gameEditor(){
  const game=N.development
  if(readonly||!game?.rules)return ''
- const dodge=game.kind==='dodge'
- const example=dodge?'30초, 생명 3개, 초당 20점':'45초, 주문당 150점, 쉬움'
- const help='5~600초 · 기본 점수 1~1,000점 · 쉬움, 보통, 어려움'+(dodge?' · 생명 1~5개 또는 시간 무제한':'')
+ const dodge=['runner','dodge'].includes(game.kind)
+ const example=game.kind==='idle'?'전투 속도 2배, 골드 3배, 5층마다 보스':game.kind==='runner'?'45초, 생명 3개, 별당 20점':dodge?'30초, 생명 3개, 초당 20점':'45초, 주문당 150점, 쉬움'
+ const help=game.kind==='idle'?'전투 1~5배 · 골드 1~10배 · 2~20층마다 보스 · 난이도':'5~600초 · 기본 점수 1~1,000점 · 쉬움, 보통, 어려움'+(dodge?' · 생명 1~5개 또는 시간 무제한':'')
  return panel('<h3>게임 규칙 수정</h3><p>'+help+'</p>'+
   '<label>바꿀 규칙 <input id="game-request" maxlength="250" placeholder="'+example+'"></label> '+
   '<button class="primary" id="revise-game">새 버전 만들기</button>'+
@@ -286,15 +467,15 @@ async function showGameHistory(container){
 }
 function prototypeSection(){
  const d=N.development
- if(!d)return panel('사업계획서 확정 후 웹 데모가 준비됩니다.')
- if(d.status==='unsupported')return title('08B','게임 제작 범위')+panel('<h3>'+esc(d.name)+'</h3>'+warn(esc(d.message))+note('사업계획서는 보고서 탭에서 확인하세요.'))
+ if(!d)return ''
+ if(d.status==='unsupported')return title('08B','제작 범위')+panel('<h3>'+esc(d.name)+'</h3>'+warn(esc(d.message))+note('사업계획서는 보고서 탭에서 확인하세요.'))
  const url=readonly?'prototype.html':base+'/prototype'
  const src=readonly?'prototype.zip':base+'/development/source'
  const img=readonly?'preview.png':base+'/development/preview'
- return title('08B','서비스 프로토타입')+panel('<h3>'+esc(d.name)+' · v'+d.version+'</h3><p>'+esc(d.pitch)+'</p>'+
- grid('<div>'+(d.preview?'<img style="width:100%;border:1px solid #ddd" alt="웹 데모 미리보기" src="'+esc(img)+'">':'')+'</div><div><b>'+esc(d.scope.join(' → '))+'</b>'+note('가격 '+won(d.price)+' · '+(d.verified?'Chrome 계열 브라우저 자동 점검 완료':'렌더링 검수 필요'))+'<a href="'+esc(url)+'" target="_blank" rel="noopener" class="btn">웹 데모 실행 ↗</a> <a class="btn screen" href="'+esc(src)+'">소스 ZIP ↓</a></div>')+
+ return title('08B',esc(d.kind==='custom'?d.brand:d.kind==='idle'?'독립 방치형 RPG':N.brief?.title||'제작 결과물'))+panel('<h3>'+esc(d.name)+' · v'+d.version+'</h3><p>'+esc(d.pitch)+'</p>'+
+ grid('<div>'+(d.preview?'<img style="width:100%;border:1px solid #ddd" alt="결과물 미리보기" src="'+esc(img)+'">':'')+'</div><div><b>'+esc(d.scope.join(' → '))+'</b>'+note((N.game_example?'웹게임':'가격 '+won(d.price))+' · '+(d.verified?'Chrome 계열 브라우저 자동 점검 완료':'렌더링 검수 필요'))+'<a href="'+esc(url)+'" target="_blank" rel="noopener" class="btn">결과물 실행 ↗</a> <a class="btn screen" href="'+esc(src)+'">소스 ZIP ↓</a></div>')+
  '<p>'+small(esc(readonly?url:location.origin+url))+'</p>'+small('전략·마케팅 참고 자료 ')+d.source_ids.map(ref).join('')+
- warn('체험용 웹사이트입니다. 실제 출시 전 계정·데이터 저장·보안·결제 및 업무별 서버 기능을 별도로 구현하고 검증하세요.'))
+ warn(esc(N.brief?.detail||'실거래 및 회원 서버는 연결되지 않습니다.')))
 }
 const perfNames={new_customers:'광고 유입 신규 결제 고객 가정 (명)',months:'평균 유료 유지 기간 가정 (개월)',actual_spend:'실제 광고비 (원)',actual_customers:'실제 광고 신규 고객 (명)',actual_revenue:'실제 광고 기여 매출 (원)'}
 function performanceTable(v){
@@ -365,21 +546,35 @@ function getTerms(){
   values[k]=readNumber(i)
   $('origin-'+k).textContent=values[k]===original[k]?origin(F.review[choice],k):values[k]==null?'추가 확인 필요':'사용자 변경'
  }
+ if(F.review[choice].game)values.game=drivers()
  return {choice,approval_version:F.approval_version,terms:values}
 }
-document.oninput=e=>{
- if(e.target.matches('[data-term],[data-perf]'))formatNumber(e.target,e)
+document.oninput=async e=>{
+ if(e.target.matches('[data-term],[data-perf],[data-driver]'))formatNumber(e.target,e)
  if(e.target.dataset.perf){
   try{$('perf').innerHTML=performanceTable(campaignValues());$('save-perf').textContent='가정 및 실적 저장'}catch(ex){$('perf').textContent=ex.message}
   return
  }
- if(!e.target.dataset.term)return
+ if(e.target.dataset.driver){
+  if(!F.review[choice].game){
+   const serial=++seq
+   try{
+    const game=await api('finance/game',drivers())
+    if(seq===serial)$('game-table').innerHTML=gameTable(game)
+   }catch(ex){if(seq===serial)$('game-table').textContent=ex.message}
+   return
+  }
+ }else if(!e.target.dataset.term)return
  ready=false;$('approve').disabled=true;$('hint').textContent='다시 계산하는 중…';$('calc').style.opacity='.35'
  let id=++seq;clearTimeout(timer)
  timer=setTimeout(async()=>{
   try{
    let v=await api('finance/preview',getTerms())
    if(seq!==id)return
+   if(v.game){
+    $('game-table').innerHTML=gameTable(v.game)
+    document.querySelector('[data-term="price"]').value=num(v.option.price)
+   }
    $('calc').innerHTML=analysis(v);$('calc').style.opacity='1'
    $('hint').textContent='월 손익 '+won(v.rows[2].profit_krw)+' · '+v.changed.length+'개 변경'+(F.approved?' · LIVE 재생성 비용 발생':'')
    $('approve').disabled=false;ready=true
@@ -397,6 +592,20 @@ document.onchange=async e=>{
 }
 document.onclick=async e=>{
  let el=e.target.closest('button,a');if(!el)return
+ if(el.matches('[data-delete],#add-product,#save-products,#save-link,#save-profile,#verify-site,#publish-site')){await deliveryAction(el);return}
+ if(el.id==='develop'){
+  const status=$('code-state'), request=$('code-request').value.trim()
+  if(!request){status.textContent='개발 요청을 입력하세요.';return}
+  if(!confirm('현재 프로젝트 소스와 요청을 모델에 전달합니다. 최대 4회 모델 호출 비용이 발생합니다. 계속할까요?'))return
+  el.disabled=true;status.textContent='요구사항과 브라우저 검사를 설계하고 있습니다.'
+  const watch=setInterval(async()=>{try{const v=await api('status');status.textContent=v.development.label||'개발 중'}catch{}},2200)
+  try{
+   await api('development/code',{version:N.development.version||0,request})
+   await load();scrollTo(0,0)
+  }catch(ex){status.textContent=ex.message}
+  finally{clearInterval(watch);el.disabled=false}
+  return
+ }
  if(el.id==='revise-game'){
   const request=$('game-request').value.trim()
   const status=$('game-feedback')
@@ -430,7 +639,7 @@ document.onclick=async e=>{
  posting=true;el.disabled=true
  try{
   let body=el.id==='retry'?{}:getTerms()
-  if(body.terms&&!F.approved&&!Object.keys(original).some(k=>body.terms[k]!==original[k]))delete body.terms
+  if(body.terms&&!body.terms.game&&!F.approved&&!Object.keys(original).some(k=>body.terms[k]!==original[k]))delete body.terms
   await api(el.id==='retry'?'retry':'finance/approve',body)
   location.replace(base+'/desk#home');location.reload()
  }catch(e){fail(e);el.disabled=false}finally{posting=false}

@@ -3,17 +3,33 @@ import re
 from dataclasses import dataclass
 
 
+def apparel(topic):
+    return bool(re.search(r"옷(?:을|가게|쇼핑|브랜드|장사|판매|창업|\s|$)|의류|여성복|남성복|아동복|패션|동대문|티셔츠|후드티|맨투맨|스트릿웨어|apparel|clothing", topic, re.I))
+
+
 def game_kind(topic):
+    if re.search(r"방치형|자동\s*(?:전투|사냥)|메이플\s*키우기|키우기\s*(?:웹|게임|RPG)|idle\s*(?:game|rpg)",topic,re.I):
+        return "idle"
+    if re.search(r"쿠키\s*런|cookie\s*run|러너\s*게임|(?:러닝|런닝|달리기|횡스크롤|점프|러너).{0,15}(?:게임|액션)|게임.{0,25}(?:점프|슬라이드|달리기)|endless runner",topic,re.I):
+        return "runner"
     if re.search(r"피하|피해|피할|피하면서|회피|dodge|avoid", topic, re.I) and re.search(
         r"우주선|운석|소행성|유성|장애물|혜성|meteor|asteroid|obstacle", topic, re.I
     ):
         return "dodge"
     if not re.search(r"게임|game|오락", topic, re.I):
         return ""
+    if re.search(r"퀴즈|quiz|상식\s*문제", topic, re.I):
+        return "quiz"
     if re.search(r"붕어\s*빵|잉어\s*빵|타이야키", topic):
         return "bakery"
     if re.search(r"가챠|뽑기|수집형|gacha", topic, re.I):
         return "collection"
+    if re.search(r"퍼즐|슈팅|총|카드|레이싱|장기|체스|바둑|전략|공포|추리|방치|시뮬|미로|리듬|낚시|rpg|보드|전투|대전|타이쿤|액션|플랫폼|탑다운|멀티|운석|격투|축구",topic,re.I):
+        return ""
+    # A genre-free request gets an explicit default in the confirmation screen.
+    rest = re.sub(r"간단한?|간단히|쉬운|재미있는|가벼운|캐주얼|하나|이라도|이라두|미니|웹|브라우저|모바일|온라인|HTML5|플래시|수익화?|광고|출시|공개|자동화|해서|사업|게임|game|돈|한번|만들\w*|벌\w*|[내낼]\w*|하고\w*|할\w*|싶\w*|에서|으로|[을를로도해줘나좀]|\s|[.!?,]", "", topic, flags=re.I)
+    if not rest or re.fullmatch("이라도|이라두|이라|이",rest):
+        return "runner"
     return ""
 
 
@@ -34,6 +50,20 @@ class Profile:
 
 def profile(topic):
     kind = game_kind(topic)
+    if kind=="idle":
+        return Profile("자동 성장과 장비 강화를 즐기는 웹게임 이용자", "짧은 접속으로 성장과 도전의 재미를 느끼고 싶다.",
+                       ("자동 전투와 단계별 보스", "경험치·레벨·장비 강화", "진행 저장과 방치 보상"),"다음 날 재접속률","방치형 게임 커뮤니티")
+    if game_request(topic) and kind == "runner":
+        return Profile("짧은 한 판을 즐기는 모바일·PC 이용자", "설치 없이 조작과 기록 경쟁을 즐기고 싶다.",
+                       ("횡스크롤 자동 달리기", "점프와 슬라이드로 장애물 통과", "별 수집과 최고 기록"),
+                       "첫 완주 후 재도전율", "캐주얼 게임 커뮤니티")
+    if kind == "quiz":
+        return Profile("짧은 퀴즈로 실력을 확인하려는 사람", "정답과 이유를 즉시 알고 싶다.",
+                       ("주제별 문제", "정답 확인과 해설", "점수와 재도전"), "완주율", "퀴즈 커뮤니티")
+    if apparel(topic) and not game_request(topic):
+        return Profile("핏과 재고를 확인하고 옷을 고르는 온라인 구매자", "사이즈와 색상별 재고를 한눈에 보기 어렵다.",
+                       ("브랜드 룩북", "색상·사이즈 선택과 품절 확인", "장바구니와 주문서 저장"),
+                       "상품 조회 후 장바구니에 담은 비율", "패션 코디 커뮤니티")
     if kind == "dodge":
         return Profile("짧게 기록에 도전하는 모바일·PC 이용자",
                        "설치 없이 손쉬운 조작으로 반사 신경을 시험하고 싶다.",

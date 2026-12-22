@@ -1,23 +1,30 @@
-"""Versioned, local-only prototype builds. No model output is executed as code."""
+"""Build and browser-test versioned sites. Public release is a separate action."""
 import hashlib
 import json
 import re
 import threading
 from datetime import datetime, timezone
-from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse
-from pydantic import Field
+from pydantic import Field, HttpUrl
 
 from backend.shared.contracts import StrictModel
 from . import build, render
 from .games import SUPPORTED, classify, rules_for, describe
-from backend.shared.topics import game_request
+from .brief import contract
+from . import sourcing, design, agent
 
 LOCK = threading.Lock()
 TYPES = {
+ "idle": ("원정 시작", ["자동 전투","레벨업","장비 강화","보스전","진행 저장과 방치 보상"]),
+ "custom": ("앱 실행", ["사용자 요구사항에 맞춘 웹 앱"]),
+ "portfolio": ("작업 분야 보기", ["프로필","작업 분야","문의서 작성"]),
+ "runner": ("달리기 시작", ["점프","슬라이드","별 수집"]),
+ "apparel": ("컬렉션 보기", ["브랜드 룩북","색상과 사이즈별 재고","쇼핑백","주문서 저장"]),
+ "workspace": ("기록 추가", ["기록 추가","검색","기기 내 저장","CSV 내보내기"]),
+ "quiz": ("시작하기", ["객관식 퀴즈","해설","점수","다시 풀기"]),
  "dodge": ("비행 시작", ["좌우 이동", "소행성 회피", "생존 점수"]),
  "bakery": ("장사 시작", ["주문 확인", "반죽과 속 채우기", "뒤집고 판매하기"]),
  "collection": ("무료 뽑기", ["별 조각 뽑기", "수집 도감", "중복 기록"]),
@@ -39,41 +46,76 @@ class Revision(StrictModel):
     version: int = Field(ge=1)
 
 
+class CodeRequest(StrictModel):
+    version: int = Field(ge=0,strict=True)
+    request: str = Field(min_length=1,max_length=1000)
+
+
+class ExternalLink(StrictModel):
+    version: int = Field(ge=1)
+    label: str = Field(min_length=1,max_length=40)
+    url: HttpUrl | None
+
+
+class ProfileEdit(StrictModel):
+    version: int = Field(ge=1)
+    brand: str = Field(min_length=1,max_length=30)
+    headline: str = Field(min_length=1,max_length=80)
+    intro: str = Field(min_length=1,max_length=250)
+    services: list[str] = Field(min_length=1,max_length=8)
+
+
 def clean(text):
     text=re.sub(r"(?i)(?:sk-|tvly-|bearer\s+|api[_ -]?key\s*[:=]\s*)[\w.-]+|\S+@\S+|\+?\d[\d .-]{7,}\d|https?://\S+", "[비공개]", text)
     return re.sub(r"[가-힣]{2,4}(?:님|씨)|(?:이름|성명|주소|연락처)\s*[:：]\s*\S+","[비공개]",text)
 
 
-def plan(model, request, old):
+def plan(model, request, old, force_code=False):
     kind=model["kind"]
     title=model["name"]
     topic = model.get("topic", title)
     proposed = model.get("proposed", {})
+    brief = contract(topic, model.get("mode") == "LIVE", kind)
     game, reason = classify(topic, proposed)
-    if game:
-        kind = game
-    elif re.search(r"카페|커피|식당|음식점|맛집|베이커리|레스토랑", title):
-        kind="cafe"
-    elif re.search(r"교육|강의|학습|과외|학원|코딩 수업", title):
-        kind="school"
-    elif re.search(r"쇼핑몰|스토어|상품 판매",title):
-        kind="shop"
-    elif re.search(r"견적|제작 대행|인쇄|렌탈|주문 제작",title):
-        kind="estimate"
-    elif re.search(r"루틴|운동|일정 관리|습관|플래너|챌린지",title):
-        kind="planner"
-    elif re.search(r"AI|SaaS|분석|자동화",title,re.I) and kind=="shop":
-        kind="features"
-    name=clean(title)
-    if reason:
-        return dict(kind="unsupported", name=name, message=reason + " " + SUPPORTED)
+    kind = "custom" if force_code else brief["kind"]
+    if kind=="custom":
+        reason=""
+    name = clean(title)
+    if kind == "unsupported" or reason:
+        return dict(kind="unsupported", name=name, message=reason+" "+SUPPORTED if reason else brief["summary"])
     action,scope=TYPES[kind]
     brand=name.split()[0][:12] if name.split() else "프로토타입"
     if kind=="interview":
         brand="답변연습실"
     values=dict(theme=old.get("theme","light"),compact=old.get("compact",False),
                 search=old.get("search",kind in ("shop","cafe","booking","school")))
-    if kind in ("dodge", "bakery"):
+    if old.get("link"):
+        values["link"]=old["link"]
+    if kind=="custom":
+        pass
+    elif kind=="idle":
+        from .idle import settings
+        values["rules"]=settings(topic,request,old.get("rules") if old.get("kind")=="idle" else None)
+    elif kind == "portfolio":
+        if request and request!="홈페이지 편집":
+            raise HTTPException(422,"결과물 화면에서 소개 내용을 수정하세요.")
+        brand=old.get("brand",brand)
+        values.update(headline=old.get("headline",name),intro=old.get("intro",clean(model["pitch"])),
+                      services=old.get("services",[clean(x) for x in model["features"]]))
+    elif kind == "apparel":
+        if request and request != "상품 구성 변경":
+            raise HTTPException(422, "결과물 화면의 상품 관리에서 변경하세요.")
+        named = re.search(r"(?:브랜드명|상호|이름)\s*[:=]?\s*([가-힣A-Za-z0-9_-]{2,20})",name)
+        brand = old.get("brand") if old.get("kind") == kind else (named[1] if named else "NOL STUDIO")
+        values["products"] = old.get("products") or sourcing.collection(topic,model["price"])
+    elif kind in ("quiz","workspace"):
+        if request:
+            raise HTTPException(422, "이 유형은 제작 후 규칙 변경을 지원하지 않습니다.")
+        if old.get("kind")==kind and old.get("spec"):
+            values["spec"]=old["spec"]
+        elif model.get("mode")!="LIVE":
+            values["spec"]=design.sample(kind,name)
+    elif kind in ("dodge", "bakery", "runner"):
         previous = old.get("rules", {}) if old.get("kind") == kind else {}
         try:
             rules = rules_for(kind, topic, proposed, previous, request)
@@ -105,12 +147,14 @@ def plan(model, request, old):
         items=[brand+" "+x for x in ("기본 상품","체험 상품","추천 상품")]
     elif kind=="school":
         items=[f"{i+1}강 · {f}" for i,f in enumerate(items)]
-    return dict(release=3 if game else 2,kind=kind,action=action,scope=scope,brand=brand,name=name,items=items,
+    return dict(release=5,kind=kind,action=action,scope=scope,brand=brand,name=name,items=items,
                 price=model["price"],pitch=clean(model["pitch"]),audience=clean(model["audience"]).split(".")[0][:28],
                 features=[clean(x) for x in model["features"]], **values)
 
 
 def check(path, kind):
+    if not __debug__:
+        raise RuntimeError("검수에는 Python 기본 실행 모드가 필요합니다.")
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         for channel in ("chrome","msedge"):
@@ -122,15 +166,23 @@ def check(path, kind):
         if not browser:
             raise RuntimeError("Chrome 또는 Edge를 확인하세요.")
         page=browser.new_page(viewport={"width":1200,"height":800},offline=True)
-        page.set_default_timeout(4000)
+        errors=[]
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.set_default_timeout(5000)
         page.goto((path/"index.html").as_uri())
         page.wait_for_selector("#start")
+        if 'id="outbound"' in (path/"index.html").read_text(encoding="utf-8"):
+            page.wait_for_selector("#outbound")
+            assert page.locator("#outbound").get_attribute("href").startswith("https://")
         page.screenshot(path=path/"preview.png")
         for width in (390,1200):
             page.set_viewport_size(dict(width=width,height=800))
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         page.click("#start")
-        if kind in ("shop","cafe","booking","school"):
+        if kind in ("apparel","quiz","runner","workspace","portfolio","idle"):
+            from .checks import exercise
+            exercise(page,kind)
+        elif kind in ("shop","cafe","booking","school"):
             page.click("#item0")
             page.click("#continue")
             if kind=="school":
@@ -186,6 +238,8 @@ def check(path, kind):
             page.click("#analyze")
             page.click("#dashboard")
             assert "3건" in page.inner_text("main")
+        if errors:
+            raise ValueError("결과물 스크립트 오류")
         browser.close()
 
 
@@ -204,7 +258,7 @@ def current(db,pid):
     return json.loads(row[0]) if row else {}
 
 
-def generate(database,pid,request="",version=None,manual=False):
+def generate(database,pid,request="",version=None,manual=False,catalog=None,designer=None,link=None,profile=None,force_code=False):
     with LOCK:
         with database.connection() as db:
             status=db.execute("SELECT status FROM projects WHERE project_id=?",(pid,)).fetchone()
@@ -213,10 +267,31 @@ def generate(database,pid,request="",version=None,manual=False):
             if manual and status[0]!="completed":
                 raise HTTPException(409,"보고서를 먼저 완성하세요.")
             old=current(db,pid)
-            if version is not None and old.get("version")!=version:
+            if version is not None and old.get("version",0)!=version:
                 raise HTTPException(409,"변경된 버전을 다시 열어 주세요.")
             raw=build(db,pid)
-            model=plan(raw,request,old)
+            if old.get("kind")=="custom" and not request and old.get("verified") and (folder(database,pid,old["version"])/"index.html").is_file():
+                return old
+            brief=db.execute("SELECT json_extract(payload,'$.kind') FROM office_notes WHERE project_id=? AND kind='brief'",(pid,)).fetchone()
+            ai_requested=brief and brief[0]=="custom"
+            model=plan(raw,"" if link else request,old,force_code or ai_requested or old.get("kind")=="custom")
+            if model["kind"]=="custom" and not (force_code or (link and old.get("kind")=="custom") or designer):
+                if manual:
+                    raise HTTPException(409, "이 프로젝트는 결과물 탭에서 LIVE 개발을 요청하세요.")
+                model=dict(kind="unsupported",name=model["name"],message="LIVE 개발 모델이 연결되지 않았습니다.")
+            if profile:
+                if model["kind"]!="portfolio":
+                    raise HTTPException(409,"개인 홈페이지에서만 사용할 수 있습니다.")
+                model.update(profile.model_dump(exclude={"version"}))
+            if link:
+                if link.url:
+                    model["link"]=link.model_dump(mode="json",exclude={"version"})
+                else:
+                    model.pop("link",None)
+            if catalog:
+                if model["kind"] != "apparel":
+                    raise HTTPException(409, "의류몰에서만 상품을 편집할 수 있습니다.")
+                model.update(brand=catalog.brand, products=[p.model_dump() for p in catalog.products])
             if old and not request and all(old.get(k)==v for k,v in model.items()) and (
                 old.get("status") == "unsupported" or (folder(database,pid,old["version"])/"index.html").exists()
             ):
@@ -225,7 +300,7 @@ def generate(database,pid,request="",version=None,manual=False):
         if model["kind"] == "unsupported":
             if request:
                 raise HTTPException(422, model["message"])
-            result = dict(**model, status="unsupported", verified=False, preview=False)
+            result = dict(**model, release=4, status="unsupported", verified=False, preview=False)
             with database.transaction() as db:
                 note(db,pid,"development",result)
                 note(db,pid,"build",dict(step=0, status="unsupported", label="게임 규칙 지원 범위 확인"))
@@ -237,45 +312,94 @@ def generate(database,pid,request="",version=None,manual=False):
         def progress(step):
             with database.transaction() as db:
                 note(db,pid,"build",dict(step=step,label=PHASES[step-1],status="running"))
+        def remember(role,event,detail):
+            with database.transaction() as db:
+                row=db.execute("SELECT payload FROM office_notes WHERE project_id=? AND kind='worklog'",(pid,)).fetchone()
+                entries=json.loads(row[0]) if row else []
+                entries.append(dict(version=v,role=role,event=event,detail=clean(str(detail))[:440],
+                                    at=datetime.now(timezone.utc).isoformat(timespec="seconds")))
+                note(db,pid,"worklog",entries[-100:])
         progress(1)
+        remember("총괄","제작 시작",request or model["name"])
         try:
             progress(2)
+            kind=model["kind"]
+            model["storage"]=path.parent.name[:20]
+            if kind in ("workspace","quiz") and not model.get("spec"):
+                if manual:
+                    raise HTTPException(409, "새 LIVE 프로젝트에서 맞춤 설계를 진행하세요.")
+                model["spec"]=designer(database,pid,model) if designer else design.sample(kind,model["name"])
             progress(3)
+            doc = sourcing.dossier(raw,model) if kind=="apparel" else None
             progress(4)
-            html=render(model)
-            progress(5)
-            path.mkdir(parents=True)
-            (path/"index.html").write_text(html,encoding="utf-8")
-            progress(6)
-            if not html.strip() or "function home(" not in html:
-                raise ValueError("웹 체험 시작 화면을 만들 수 없습니다.")
-            progress(7)
-            progress(8)
-            try:
-                check(path,model["kind"])
-                verified=True
-            except Exception as exc:
-                if old:
-                    raise HTTPException(409,"검수 실패로 직전 버전을 유지했습니다.") from exc
-                verified=False
+            custom=kind=="custom"
+            if custom:
+                previous=folder(database,pid,old["version"]) if old.get("version") else None
+                if link and old.get("kind")=="custom":
+                    repairs,checks=agent.relink(previous,path,model)
+                else:
+                    repairs,checks=agent.create(database,pid,path,model,raw,previous,request,progress,remember)
+            else:
+                html=render(model)
+                progress(5)
+                path.mkdir(parents=True)
+                (path/"index.html").write_text(html,encoding="utf-8")
+                progress(6)
+                if doc:
+                    sourcing.export(path,doc)
+                progress(7)
+                repairs=[]
+                for attempt in range(2):
+                    progress(8)
+                    try:
+                        check(path,kind)
+                        break
+                    except Exception as exc:
+                        if attempt:
+                            message="검수 실패로 직전 버전을 유지했습니다." if old else "브라우저 검수 실패 · Chrome 또는 Edge 상태를 확인하고 재시도하세요."
+                            if manual:
+                                raise HTTPException(409,message) from exc
+                            raise RuntimeError(message) from exc
+                        repairs.append(type(exc).__name__)
+                        # A bounded layout repair, then rerun the complete interaction suite.
+                        html=html.replace("</style>", "html{overflow-wrap:anywhere} img,canvas,input,select,textarea{max-width:100%} main,section,article,div{min-width:0} </style>",1)
+                        (path/"index.html").write_text(html,encoding="utf-8")
             progress(9)
+            content=(path/"index.html").read_bytes()
             with ZipFile(path/"source.zip","w",compression=ZIP_DEFLATED) as archive:
-                archive.write(path/"index.html","index.html")
-            result=dict(**model, version=v,verified=verified,preview=(path/"preview.png").exists(),
-                        created=datetime.now(timezone.utc).isoformat(timespec="seconds"),mode=raw["mode"],
+                archive.writestr("index.html",content)
+                if custom:
+                    for file in ("body.html","style.css","app.js","requirements.json"):
+                        archive.write(path/file,file)
+            digest=hashlib.sha256(content).hexdigest()
+            if not custom:
+                checks = ["390px · 1200px 첫 화면 폭", "주요 조작 흐름", "스크립트 오류 확인"]
+            if model.get("link"):
+                checks.append("외부 링크 표시 및 HTTPS 형식")
+            result=dict(**model, version=v,verified=True,preview=(path/"preview.png").exists(),
+                        digest=digest,checks=checks,zip_digest=hashlib.sha256((path/"source.zip").read_bytes()).hexdigest(),
+                        repairs=repairs, created=datetime.now(timezone.utc).isoformat(timespec="seconds"),mode=raw["mode"],
                         request=clean(request) or "승인안 반영", source_ids=raw["source_ids"],
-                        path=str(path.relative_to(database.path.parent)), engine="local")
+                        path=str(path.relative_to(database.path.parent)), engine="agent" if custom else "structured" if model.get("spec") and designer else "local")
             with database.transaction() as db:
                 if manual and db.execute("SELECT status FROM projects WHERE project_id=?",(pid,)).fetchone()[0]!="completed":
                     raise HTTPException(409,"재무안이 변경됐습니다.")
                 note(db,pid,"development",result)
-                note(db,pid,"build",dict(step=10,label=PHASES[9] if verified else "브라우저 검수 필요",
-                                         status="completed" if verified else "unverified"))
+                if kind in ("idle","custom"):
+                    note(db,pid,"brief",contract(raw["topic"],raw["mode"]=="LIVE",ai_code=kind=="custom"))
+                if doc:
+                    note(db,pid,"sourcing",doc)
+                note(db,pid,"build",dict(step=10,label="검수 통과 · 공개 대기",status="completed",version=v))
                 db.execute("INSERT INTO prototype_versions VALUES (?,?,?)",(pid,v,json.dumps(result,ensure_ascii=False)))
+            remember("총괄","검수본 저장"," · ".join(checks))
             return result
-        except Exception:
+        except Exception as error:
+            remember("총괄","제작 중단",str(error))
             with database.transaction() as db:
-                note(db,pid,"build",dict(step=0,label="개발 검수 실패",status="failed"))
+                if old.get("verified") and manual:
+                    note(db,pid,"build",dict(step=10,label="수정 실패 · 이전 검수본 유지",status="completed",version=old["version"]))
+                else:
+                    note(db,pid,"build",dict(step=0,label="개발 검수 실패",status="failed"))
             raise
 
 
@@ -288,12 +412,77 @@ def install(app,database):
             if row[0]!="completed":
                 raise HTTPException(409,"사업계획서 확정 후 열 수 있습니다.")
             result=current(db,pid)
+            if result.get("status")=="unsupported" and result.get("release",1)<5:
+                raw=build(db,pid)
+                if contract(raw["topic"],raw["mode"]=="LIVE")["kind"]=="idle":
+                    return generate(database,pid,manual=True)
+            if result.get("release",1)<4:
+                raw=build(db,pid)
+                expected=contract(raw["topic"],raw["mode"]=="LIVE")["kind"]
+                if expected in ("workspace","quiz","custom") and raw["mode"]=="LIVE":
+                    return result or dict(status="unsupported",name=raw["name"],message="새 프로젝트에서 맞춤 설계를 진행하세요.")
+                if expected!=result.get("kind") or result.get("status")!="unsupported":
+                    return generate(database,pid,manual=True)
         if result.get("status") == "unsupported":
             return result
-        legacy_game = result.get("release", 1) < 3 and game_request(result.get("name", ""))
-        if not result or legacy_game or not (folder(database,pid,result["version"])/"index.html").exists():
+        if not result or not (folder(database,pid,result["version"])/"index.html").exists():
             return generate(database,pid,manual=True)
         return result
+
+    app.state.load_delivery=load
+    from .publish import install as install_publish
+    install_publish(app,database,load,folder,LOCK)
+
+    @app.post("/projects/{project_id}/development/code")
+    def develop(project_id:str,body:CodeRequest,request:Request):
+        if (request.headers.get("x-office-action")!="develop" or
+                request.headers.get("sec-fetch-site","same-origin")!="same-origin"):
+            raise HTTPException(403,"프로젝트 결과물 화면에서 요청하세요.")
+        if app.state.mode!="live" or not app.state.runner.designer:
+            raise HTTPException(409,"AI 코드 작성은 LIVE 프로젝트에서 사용할 수 있습니다.")
+        if not body.request.strip():
+            raise HTTPException(422,"바꿀 내용을 입력하세요.")
+        with database.connection() as db:
+            mode=db.execute("SELECT payload FROM office_notes WHERE project_id=? AND kind='mode'",(project_id,)).fetchone()
+            if not mode or json.loads(mode[0])!="LIVE":
+                raise HTTPException(409,"LIVE 프로젝트를 확인하세요.")
+        try:
+            return generate(database,project_id,body.request.strip(),body.version,True,force_code=True)
+        except (RuntimeError,ValueError) as error:
+            raise HTTPException(409,clean(str(error))[:380]) from error
+
+    @app.post("/projects/{project_id}/development/link")
+    def update_link(project_id:str,body:ExternalLink):
+        if body.url and (body.url.scheme!="https" or body.url.username or body.url.password or
+                         not body.url.host or "." not in body.url.host or body.url.host.endswith(".local")):
+            raise HTTPException(422,"공개된 HTTPS 주소를 입력하세요.")
+        if not body.label.strip() or clean(body.label)!=body.label:
+            raise HTTPException(422,"버튼에 표시할 문구를 확인하세요.")
+        return generate(database,project_id,"외부 링크 변경",body.version,True,link=body)
+
+    @app.post("/projects/{project_id}/development/profile")
+    def update_profile(project_id:str,body:ProfileEdit):
+        texts=[body.brand,body.headline,body.intro,*body.services]
+        if any(not x.strip() or clean(x)!=x for x in texts) or any(len(x)>100 for x in body.services):
+            raise HTTPException(422,"연락처와 링크를 제외하고 작업 분야를 각각 100자 이내로 입력하세요.")
+        return generate(database,project_id,"홈페이지 편집",body.version,True,profile=body)
+
+    @app.post("/projects/{project_id}/development/catalog")
+    def update_catalog(project_id:str,body:sourcing.Catalog):
+        labels=[(x.name.strip(),x.color.strip()) for x in body.products]
+        if (not body.brand.strip() or len(set(labels))!=len(labels)
+                or any(not name or not color for name,color in labels)
+                or any(clean(v)!=v for v in [body.brand,*(s for pair in labels for s in pair)])
+                or any(not 0<=n<=99999 for x in body.products for n in x.stock)):
+            raise HTTPException(422, "상품명·색상 중복, 연락처 또는 재고 범위(0~99,999)를 확인하세요.")
+        return generate(database,project_id,"상품 구성 변경",body.version,True,body)
+
+    @app.get("/projects/{project_id}/development/sourcing")
+    def sourcing_files(project_id:str):
+        info=load(project_id)
+        if info.get("kind")!="apparel":
+            raise HTTPException(404,"사입 자료가 없습니다.")
+        return FileResponse(folder(database,project_id,info["version"])/"sourcing.zip",filename="sourcing.zip")
 
     @app.get("/projects/{project_id}/development")
     def development(project_id:str):
@@ -319,7 +508,7 @@ def install(app,database):
             if not db.execute("SELECT 1 FROM prototype_versions WHERE project_id=? AND version=?",(project_id,v)).fetchone():
                 raise HTTPException(404,"저장된 버전이 없습니다.")
         return FileResponse(folder(database,project_id,v)/"index.html",headers={"Cache-Control":"no-store",
-            "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"})
+            "Content-Security-Policy":"frame-src 'self'; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"})
 
     @app.get("/projects/{project_id}/development/preview")
     def preview(project_id:str):

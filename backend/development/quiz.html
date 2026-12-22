@@ -1,0 +1,42 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Studio</title>
+<style>
+*{box-sizing:border-box}body{background:#eef3ef;color:#142e27;margin:0;font:16px/1.65 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:900px;margin:6vh auto;padding:4vw}section{border-radius:20px;padding:clamp(16px,4vw,36px);margin:20px 0;background:white;box-shadow:0 3px 10px #1c4d3410}
+h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.055em;line-height:1.15;margin:14px 0}
+small{color:#45675d;letter-spacing:.08em}button,input,select{display:block;max-width:100%;font:inherit;border:1px solid #bbcec4;padding:12px;border-radius:10px;background:#f7faf7;color:inherit;margin:6px 0}
+button{background:#15604e;color:white;border:0;cursor:pointer;padding:12px 18px}button:hover{background:#104536}button:disabled{opacity:.75;background:#c3dcd2;color:#142e27}button:disabled.good{background:#146650;color:white}
+.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;border-bottom:1px solid #e3ebe4;padding:10px 0}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:15px}
+input,select,form button,.choice{width:100%}.choice{text-align:left;margin:12px 0}label{min-width:0}progress{width:100%;accent-color:#15604e}
+</style><main><small id="eyebrow"></small><h1 id="title"></h1><p id="lead"></p><section id="box"></section><div id="list"></div></main>
+<script>
+const project=__PROJECT__,spec=project.spec,$=k=>document.getElementById(k)
+function node(p,tag,text){let n=document.createElement(tag);if(text!=null)n.textContent=text;p.append(n);return n}
+document.title=$('title').textContent=spec.title
+const box=$('box')
+
+let index=0,score=0
+function home(){
+ index=score=0;box.replaceChildren();$('eyebrow').textContent='QUICK QUIZ  /  '+spec.questions.length+' QUESTIONS'
+ $('lead').textContent='문제마다 정답과 풀이를 확인하세요.'
+ let b=node(box,'button','시작하기');b.id='start';b.onclick=ask
+}
+function ask(){
+ box.replaceChildren()
+ if(index===spec.questions.length){
+  node(box,'h2','정답 '+score+' / '+index).id='result';node(box,'button','다시 풀기').onclick=home;return
+ }
+ let q=spec.questions[index]
+ let p=node(box,'progress');p.max=spec.questions.length;p.value=index
+ node(box,'h2',(index+1)+'. '+q.prompt)
+ q.choices.forEach((label,i)=>{
+  let b=node(box,'button',label);b.className='choice';b.onclick=()=>{
+   box.querySelectorAll('button').forEach((el,n)=>{el.disabled=true;if(n===q.correct)el.classList.add('good')})
+   if(i===q.correct)score++
+   node(box,'p',(i===q.correct?'정답! ':'오답 · ')+q.why)
+   const next=node(box,'button','계속 →');next.id='next';next.onclick=()=>{index++;ask()}
+  }
+ })
+}
+home()
+</script></html>

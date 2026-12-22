@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>등불의 숲 · 밤의 파수꾼</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#1c3451,#090f21 68%);min-height:100vh;color:#e7f5fe;font:15px/1.55 system-ui,sans-serif;word-break:keep-all}
+main{max-width:1030px;margin:auto;padding:30px 4vw}header,.line,.pair{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{margin:2px 0 4px;font:700 clamp(28px,5vw,43px)/1.16 Georgia,serif;letter-spacing:-.06em}small{color:#adc7d9;font-size:13px}header small{color:#7de1d8;letter-spacing:.2em;font:600 11px monospace}
+#coins{color:#ffda81;font-weight:bold;font-size:20px}section{border-radius:17px;overflow:hidden;border:1px solid #30506a;background:#101e35;margin:20px 0;box-shadow:0 14px 36px #03081650}
+canvas{width:100%;display:block}#track{height:6px;background:#4d3146}#hp{width:100%;height:100%;background:#fa877e;transition:width .16s}#status,.pad{padding:16px 20px}
+#notice{font-size:14px;color:#9bd9e3;min-height:22px}button{padding:12px 18px;font:inherit;font-weight:650;border:1px solid #3a5773;background:#223855;color:#f1f8ff;border-radius:11px;cursor:pointer;touch-action:manipulation}
+button:enabled:hover{filter:brightness(1.2)}button:disabled{opacity:.48;cursor:default}#start{background:#93efcf;color:#133944;border:none}#skill{color:#ffdf91}
+#cards{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}article{border:1px solid #28435e;background:#15253d;border-radius:14px;display:grid;padding:18px;gap:12px}
+b{font-size:17px}progress{width:100%;accent-color:#82e8ce}footer{margin-top:18px}#save{padding:8px 14px}
+@media(max-width:620px){main{padding:18px 3vw}#cards{grid-template-columns:1fr 1fr;gap:8px}article{padding:12px;gap:7px}article:first-child{grid-column:1/-1}#status,.pad{padding:12px}b{font-size:15px}button{padding:12px 10px}#coins{font-size:16px}small{font-size:12px}}
+</style>
+<main>
+<header><div><small>LANTERN WOODS　 /　 IDLE RPG</small><h1>등불의 숲</h1></div><div id="coins">◆ <span id="gold">0</span> G</div></header>
+<section><div class="line pad"><b id="stage"></b><small id="enemy"></small></div>
+<canvas id="world" width="960" height="340" aria-label="달빛 숲에서 기계 파수꾼과 정령이 싸우는 장면"></canvas>
+<div id="track"><div id="hp"></div></div>
+<div id="status"><div class="line"><div><b id="event" role="status"></b><div id="notice"></div></div><div class="pair"><button id="skill">섬광</button><button id="start">원정 시작</button></div></div></div></section>
+<div id="cards"><article><b id="level"></b><progress id="xp" max="100"></progress><small id="exp"></small></article>
+<article><b id="sword"></b><small id="attack"></small><button id="upgrade">장비 강화</button></article>
+<article><b id="light"></b><small>처치 보상과 방치 수익 증가</small><button id="lamp">등불 강화</button></article></div>
+<footer class="line"><small id="rule"></small><button id="save">기기 저장</button></footer>
+<small id="saved">원정 중 자동 저장 · 자리를 비운 동안 최대 8시간의 금화를 모읍니다.</small>
+</main>
+<script>
+'use strict'
+const project=__PROJECT__,r=project.rules,$=id=>document.getElementById(id),fmt=n=>Math.floor(n).toLocaleString('ko-KR')
+const storage='lantern-v1-'+project.storage,canvas=$('world'),c=canvas.getContext('2d')
+const fresh=()=>({stage:1,level:1,xp:0,gold:20,sword:0,lamp:0,at:Date.now(),busy:false,hp:0})
+let s=fresh(),active=false,hit=0,cool=0,last=performance.now(),next=0,damage=0,clock=0
+const boss=()=>s.stage%r.boss===0,attack=()=>10+4*(s.level-1)+7*s.sword+s.sword*s.sword,
+health=()=>Math.round((28+7*s.stage+Math.pow(s.stage,1.65)*2)*(boss()?3:1)*({easy:.7,normal:1,hard:1.4}[r.level])),
+gold=()=>Math.floor((12+2*s.stage)*(1+.18*s.lamp)*r.gold)*(boss()?4:1),need=()=>24+s.level*10,
+price=()=>16+8*s.sword+3*s.sword*s.sword,lampPrice=()=>25+18*s.lamp+4*s.lamp*s.lamp
+function save(){
+ s.at=Date.now();s.busy=active
+ try{localStorage.setItem(storage,JSON.stringify(s));$('saved').textContent='이 기기에 저장됨 · '+new Date().toLocaleTimeString('ko-KR')+' · 방치 금화 최대 8시간'}
+ catch{$('saved').textContent='브라우저 저장 불가 · 현재 탭에서만 진행됩니다.'}
+}
+function load(){
+ try{
+  const a=JSON.parse(localStorage.getItem(storage))
+  if(a&&Object.keys(s).every(k=>k==='busy'?typeof a[k]==='boolean':Number.isSafeInteger(a[k])&&a[k]>=0)&&a.stage&&a.level){
+   s=a
+   if(s.busy){
+    const seconds=Math.min(28800,Math.max(0,(Date.now()-s.at)/1000))
+    const amount=Math.floor(seconds*(1+s.lamp)*r.gold/5)
+    s.gold+=amount
+    if(amount)$('notice').textContent='방치 보상 +'+fmt(amount)+' G'
+    s.busy=false;s.at=Date.now()
+    localStorage.setItem(storage,JSON.stringify(s))
+   }
+  }
+ }catch{}
+ if(s.hp<1||s.hp>health())s.hp=health()
+}
+function hud(){
+ $('gold').textContent=fmt(s.gold);$('level').textContent='Lv. '+s.level+'　밤의 파수꾼'
+ $('stage').textContent='안개 숲　/　'+s.stage+'층'+(boss()?'　BOSS':'')
+ $('enemy').textContent=(boss()?'고대의 돌왕':s.stage%2?'수정 정령':'숲의 수호석')+'　'+s.hp+' / '+health()
+ $('hp').style.width=100*s.hp/health()+'%';$('xp').max=need();$('xp').value=s.xp
+ $('exp').textContent='경험치 '+s.xp+' / '+need()+'　·　처치 +'+fmt(gold())+' G'
+ $('sword').textContent='성운 검　+'+s.sword;$('attack').textContent='공격력 '+fmt(attack())
+ $('light').textContent='달빛 등불　+'+s.lamp
+ $('upgrade').textContent='장비 강화 · '+fmt(price())+' G';$('upgrade').disabled=s.gold<price()||!active
+ $('lamp').textContent='등불 강화 · '+fmt(lampPrice())+' G';$('lamp').disabled=s.gold<lampPrice()||!active
+ $('start').textContent=active?'잠시 멈춤':s.stage>1?'원정 계속':'원정 시작'
+ $('skill').disabled=!active||cool>0;$('skill').textContent=cool>0?'섬광 '+Math.ceil(cool)+'초':'섬광 ×5'
+ $('rule').textContent=r.boss+'층마다 보스 · 전투 '+r.speed+'배 · 금화 '+r.gold+'배 · '+({easy:'쉬움',normal:'보통',hard:'어려움'}[r.level])
+}
+function strike(mult){
+ damage=attack()*mult;hit=1;s.hp-=damage
+ if(s.hp<=0){
+  const reward=gold();s.gold+=reward;s.xp+=boss()?60:18
+  $('notice').textContent=(boss()?'보스':'정령')+' 처치　+'+fmt(reward)+' G'
+  while(s.xp>=need()){s.xp-=need();s.level++;$('notice').textContent+='　레벨 상승!'}
+  s.stage++;s.hp=health();save()
+ }
+ $('event').textContent=boss()?'보스 출현 · 섬광을 사용하세요':'자동 전투 중';hud()
+}
+function enhance(name,amount){
+ if(!active||s.gold<amount)return
+ s.gold-=amount;s[name]++;$('notice').textContent=name==='sword'?'성운 검 강화 성공':'등불 강화 성공';save();hud()
+}
+$('upgrade').onclick=()=>enhance('sword',price());$('lamp').onclick=()=>enhance('lamp',lampPrice())
+$('start').onclick=()=>{active=!active;next=.1;last=performance.now();$('event').textContent=active?'자동 전투 중':'원정 대기';save();hud()}
+$('skill').onclick=()=>{if(active&&cool<=0){cool=5;strike(5)}}
+$('save').onclick=save;window.addEventListener('pagehide',save)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(active){load();save();hud()}})
+function box(x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h)}
+function dot(x,y,r,color){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=color;c.fill()}
+function poly(p,color){c.beginPath();p.forEach(([x,y])=>c.lineTo(x,y));c.closePath();c.fillStyle=color;c.fill()}
+const night=c.createLinearGradient(0,0,0,340);night.addColorStop(0,'#101636');night.addColorStop(.7,'#397792');night.addColorStop(1,'#82cdaa')
+function draw(){
+ box(0,0,960,340,night)
+ for(let i=0;i<80;i++)dot((i*187)%960,(i*i*17)%166,1+Math.sin(i+clock*2)*.6,'#defcff')
+ for(let rad of [99,74,52])dot(542,100,rad,'#b9ffed0e')
+ dot(542,100,37,'#f8ffdf')
+ for(let i=0;i<6;i++)dot(528+i*5,89+i*3,4,'#deeac9')
+ for(let l=0;l<3;l++){
+  for(let i=0;i<24;i++){
+   const x=i*46-14+l*12,y=123+l*44+Math.sin(i*7+l)*24,h=292-y
+   const tint=['#29486d','#1a3655','#11273f'][l]
+   for(let m=0;m<3;m++)poly([[x,y+m*23],[x-18-m*9,y+h*.48+m*24],[x+18+m*9,y+h*.48+m*24]],tint)
+   box(x-4,y+50,8,h-50,tint)
+  }
+ }
+ for(const x of [23,88,860,915]){
+  box(x,0,23,274,'#0b1932')
+  for(let k=0;k<4;k++)dot(x-60+k*34,10+9*Math.sin(x+k),45,'#112440')
+  box(x+26,0,2,108,'#5f7074');dot(x+27,115,22,'#fff49f1a');box(x+21,105,12,20,'#ffd78e')
+ }
+ box(0,275,960,65,'#0c182d');box(0,270,960,7,'#488284')
+ for(let i=0;i<46;i++){let x=i*22;box(x,278,20,7+(i%4)*3,'#1a384a');box(x+2,264-4*Math.sin(i),4,9,'#79af98')}
+ for(let i=0;i<34;i++)dot((i*139+clock*8)%960,186+61*Math.sin(i*3+clock*.7),1.8,'#ffe6a5')
+ const step=hit*34
+ c.save();c.translate(264+step,265+Math.sin(clock*4)*3)
+ box(-30,-19,19,21,'#496b90');box(12,-19,19,21,'#496b90')
+ poly([[-16,-61],[-86,-28],[-77,-9],[-3,-27]],'#dc6655')
+ box(-31,-67,63,51,'#598dac');box(-23,-58,47,36,'#294964');dot(4,-41,9,'#ffe297')
+ box(-37,-111,76,51,'#82b8c4');box(-26,-100,68,32,'#0d2943')
+ box(-7,-93,7,17,'#87f5df');box(20,-93,7,17,'#87f5df')
+ box(-12,-129,9,21,'#678dab');dot(-8,-132,8,'#ffdc82')
+ box(-40,-68,72,10,'#f5946b')
+ c.translate(35,-36);c.rotate(-.8+hit*1.3)
+ box(-10,-8,33,14,'#b68150');box(16,-20,9,40,'#fed273')
+ poly([[24,-11],[98,-11],[122,0],[98,11],[24,11]],'#acf7f8');box(27,-2,75,4,'#f6ffef');c.restore()
+ c.save();c.translate(705+step*.4,216+8*Math.sin(clock*3));if(boss())c.scale(1.35,1.35)
+ const main=hit>.7?'#fff1ed':boss()?'#fc8a6c':'#9684ef'
+ poly([[0,-69],[-49,-29],[-39,19],[0,43],[40,15],[50,-27]],main)
+ poly([[-49,-29],[-26,-39],[0,-15],[25,-40],[50,-27],[35,13],[0,32],[-36,10]],'#383267')
+ poly([[-28,-16],[-7,-7],[-22,0]],'#fff7b2');poly([[28,-16],[7,-7],[22,0]],'#fff7b2')
+ for(const side of [-1,1]){dot(65*side,6+Math.cos(clock*4)*8,15,main);dot(65*side,5+Math.cos(clock*4)*8,6,'#ffd6d4')}
+ if(boss())poly([[-28,-43],[-38,-83],[-13,-66],[0,-91],[12,-65],[37,-83],[28,-43]],'#ffe286');c.restore()
+ if(hit>0){c.fillStyle='#ffe195';c.textAlign='center';c.font='bold 31px monospace';c.fillText('−'+fmt(damage),709,63+hit*44)
+ c.globalAlpha=hit;poly([[322,212],[615,171],[668,177],[406,218]],'#befff7');c.globalAlpha=1}
+}
+function frame(now){
+ const dt=Math.min(.2,Math.max(0,(now-last)/1000));last=now;clock+=dt;hit=Math.max(0,hit-dt*2.6)
+ if(active&&!document.hidden){
+  const old=Math.ceil(cool);cool=Math.max(0,cool-dt);next-=dt*r.speed
+  if(next<=0){strike(1);next=.64}else if(old!==Math.ceil(cool))hud()
+ }
+ draw();requestAnimationFrame(frame)
+}
+load();$('event').textContent='밤의 숲으로 떠나세요';hud();requestAnimationFrame(frame)
+</script></html>

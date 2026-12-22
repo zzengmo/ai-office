@@ -1,0 +1,126 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>노을 특급 · 별 배달부</title><style>
+*{box-sizing:border-box}body{margin:0;background:#18172d;color:#fff8e0;font:16px/1.5 system-ui,sans-serif;min-height:100vh;display:grid;place-items:center}
+main{width:min(92vw,900px);padding:28px 0}header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(28px,5vw,46px);margin:4px 0;letter-spacing:-.05em}small{letter-spacing:.1em;color:#fbc693}#hud{font-weight:700;font-variant-numeric:tabular-nums}
+canvas{width:100%;display:block;border-radius:18px;touch-action:none;background:#f5a390}section{position:relative;margin:20px 0}
+button,a{background:#34345a;color:#fff7ed;font:inherit;font-weight:700;border:1px solid #605f88;border-radius:13px;padding:14px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+button:active{background:#555587}#start{background:#ffdb6b;color:#271c41;border:0;min-width:140px}#controls{display:flex;gap:12px}#controls button{flex:1}p{color:#c5c4e1;margin:8px 0}
+#status{font-size:18px;font-weight:700}footer{margin-top:18px}#points{color:#ffe571}
+@media(max-width:520px){body{font-size:14px}#status{font-size:16px}#start{width:100%}main{padding:16px 0}#controls button{font-size:13px;padding:16px 4px;white-space:nowrap}}
+</style><main><header><div><small>STAR COURIER　/　01</small><h1>노을 특급</h1></div><div id="hud">★ <span id="points">0</span>　<span id="lives"></span>　<span id="time"></span></div></header>
+<section><canvas id="run" width="900" height="400" aria-label="별을 모으며 지붕 위를 달리는 여우 배달부"></canvas></section>
+<div class="line"><div><div id="status" role="status">옥상을 달리며 별을 배달하세요</div><p id="hint"></p></div><button id="start">달리기 시작</button></div>
+<div id="controls"><button id="jump">↑ 점프　Space</button><button id="slide">↓ 슬라이드　길게</button></div>
+<footer><small id="best"></small><p>낮은 상자는 뛰어넘고, 떠 있는 표지판은 몸을 낮춰 통과하세요.</p></footer></main>
+<script>
+'use strict'
+const project=__PROJECT__,rules=project.rules,$=k=>document.getElementById(k),canvas=$('run'),c=canvas.getContext('2d')
+const key='star-courier:'+project.storage,speed=({easy:245,normal:310,hard:380})[rules.difficulty],floor=320
+let state='idle',t=0,dist=0,y=0,vy=0,sliding=false,lives=rules.lives,score=0,best=0,inv=0,objects=[],next=0,pattern=0,last=0
+try{best=Number(localStorage.getItem(key)||0)}catch{}
+function hud(){
+ $('points').textContent=score;$('lives').textContent='♥ '+lives
+ $('time').textContent=rules.seconds?Math.max(0,Math.ceil(rules.seconds-t))+'초':Math.floor(dist/12)+' m'
+ $('best').textContent='BEST　'+best+'　/　별 하나당 '+rules.points+'점'
+ canvas.dataset.state=state;canvas.dataset.pose=y>0?'jump':sliding?'slide':'run'
+}
+function home(){
+ $('hint').textContent='생명 '+rules.lives+'개 · '+(rules.seconds?rules.seconds+'초 완주':'무한 달리기')
+ hud();draw()
+}
+function jump(){if(state==='running'&&y===0){vy=670;sliding=false}}
+function slide(on){if(state==='running'&&y===0)sliding=on;else if(!on)sliding=false;hud()}
+function start(){
+ if(state==='running'||state==='paused'){
+  state=state==='running'?'paused':'running';last=performance.now()
+ }else{
+  state='running';t=dist=y=vy=inv=score=pattern=0;lives=rules.lives;sliding=false;last=performance.now()
+  objects=[{x:290,z:30,type:'star'},{x:500,z:30,type:'star'}];next=725
+ }
+ $('status').textContent=state==='paused'?'잠시 쉬는 중':'별 배달 중'
+ $('start').textContent=state==='paused'?'계속 달리기':'일시 정지'
+ hud()
+}
+function finish(){
+ state=lives===0?'lost':'won';best=Math.max(best,score)
+ try{localStorage.setItem(key,best)}catch{}
+ $('status').textContent=(lives===0?'배달 종료':'배달 성공!')+'　'+score+'점';$('start').textContent='다시 달리기'
+}
+function tick(dt){
+ if(state!=='running')return
+ const shift=dt*(speed+Math.min(95,t*2));dist+=shift;t+=dt;inv=Math.max(inv-dt,0)
+ vy-=1740*dt;y=Math.max(0,y+vy*dt);if(!y&&vy<0)vy=0
+ if(next<960){
+  const high=pattern++%2===1
+  objects.push({x:next,z:high?38:0,type:high?'gate':'box'},{x:next,z:high?14:120,type:'star'},{x:next+175,z:30,type:'star'})
+  next+=520+Math.random()*120
+ }
+ next-=shift
+ for(const o of objects){
+  o.x-=shift
+  if(o.hit||Math.abs(o.x-155)>36)continue
+  const h=sliding?28:63
+  if(o.type==='star'){
+   if(o.z>=y-10&&o.z<=y+h+10){score+=rules.points;o.hit=true}
+  }else if(!inv&&((o.type==='gate'&&y+h>38&&y<144)||(o.type==='box'&&y<45))){
+   o.hit=true;lives--;inv=1
+  }
+ }
+ objects=objects.filter(o=>o.x>-50&&!o.hit)
+ if(!lives||rules.seconds&&t>=rules.seconds)finish()
+ hud()
+}
+function rect(x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h)}
+function disc(x,y,r,col){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=col;c.fill()}
+function poly(coords,col){c.beginPath();coords.forEach(([x,y])=>c.lineTo(x,y));c.closePath();c.fillStyle=col;c.fill()}
+function star(x,y){
+ poly(Array.from({length:10},(_,i)=>[x+Math.sin(i*Math.PI/5)*(i%2?8:18),y-Math.cos(i*Math.PI/5)*(i%2?8:18)]),'#fff694')
+}
+function draw(){
+ const g=c.createLinearGradient(0,0,0,320);g.addColorStop(0,'#856ed0');g.addColorStop(.55,'#f59a98');g.addColorStop(1,'#ffd69a');rect(0,0,900,400,g)
+ disc(675,150,79,'#ffecb5')
+ for(let i=0;i<22;i++)disc((i*137+65)%900,(i*53+20)%140,i%3===0?2:1,'#ffe4c9')
+ for(let layer=1;layer<=3;layer++){
+  const size=layer*25+36
+  for(let i=0;i<20;i++){
+   const idx=i+Math.floor(dist*.08*layer/size),x=i*size-(dist*.08*layer)%size
+   const h=(1+Math.sin(idx*21+layer))*36+157-layer*32
+   rect(x,324-h,size-3,h,['','#b477a1','#815d90','#544873'][layer])
+   for(let j=0;j<4;j++)rect(x+12+16*j,340-h,7,10,'#ffc7a599')
+  }
+ }
+ rect(0,320,900,80,'#302b51');rect(0,320,900,9,'#ffbb93')
+ for(let i=0;i<16;i++)rect(i*72-dist%72,336,66,7,'#514267')
+ for(const o of objects){
+  let x=o.x,z=floor-o.z
+  if(o.type==='star')star(x,z)
+  else if(o.type==='box'){rect(x-21,z-45,42,45,'#773958');rect(x-17,z-41,34,37,'#e47657');rect(x-5,z-41,10,14,'#ffe6a3')}
+  else{rect(x-24,z-106,48,106,'#422e55');for(let i=0;i<3;i++)poly([[x-18,z-93+i*28],[x+18,z-93+i*28],[x,z-74+i*28]],'#ffba67')}
+ }
+ c.save();c.translate(155,floor-y)
+ if(inv&&Math.sin(inv*30)<0)c.globalAlpha=.4
+ if(sliding)c.scale(1.22,.42)
+ let step=y||sliding?0:Math.sin(t*22)*8
+ rect(-13+step,-15,14,15,'#312643');rect(6-step,-15,14,15,'#312643')
+ poly([[-10,-12],[-46,-17],[-64,-41],[-25,-35]],'#ff8a48')
+ poly([[-46,-17],[-64,-41],[-41,-37]],'#fff0c7')
+ rect(-17,-38,34,27,'#ff8945');rect(-22,-35,9,23,'#5cc6b4')
+ poly([[-17,-37],[-21,-66],[3,-55],[24,-66],[26,-35],[6,-26]],'#fe934e')
+ poly([[-17,-38],[3,-37],[27,-44],[23,-31],[4,-26]],'#fff5e2')
+ disc(14,-47,3,'#292444');disc(26,-41,3,'#292444');rect(-18,-31,36,6,'#ef424f');c.restore()
+ if(state!=='running'&&state!=='idle'){rect(0,0,900,400,'#21183388');c.fillStyle='white';c.textAlign='center';c.font='bold 38px sans-serif';c.fillText($('status').textContent,450,205)}
+}
+function loop(now){
+ let dt=Math.min(.08,Math.max(0,(now-last)/1000));last=now
+ if(state==='running'){while(dt>0){let step=Math.min(dt,1/90);tick(step);dt-=step}draw()}
+ requestAnimationFrame(loop)
+}
+$('start').onclick=()=>{start();draw()};$('jump').onpointerdown=jump;canvas.onpointerdown=jump
+$('slide').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);slide(true)}
+$('slide').onlostpointercapture=()=>slide(false)
+window.onkeydown=e=>{if(['Space','ArrowUp','ArrowDown'].includes(e.code)){e.preventDefault();if(e.code==='ArrowDown')slide(true);else if(!e.repeat)jump()}}
+window.onkeyup=e=>{if(e.code==='ArrowDown')slide(false)}
+document.onvisibilitychange=()=>{if(document.hidden&&state==='running'){slide(false);start();draw()}}
+home();requestAnimationFrame(loop)
+</script></html>

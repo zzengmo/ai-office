@@ -32,7 +32,13 @@ class StartProjectRequest(StrictModel):
         return value.strip() if isinstance(value, str) else value
 
 
+class BriefRequest(StrictModel):
+    ai_code: bool = False
+    selected_idea: str = Field(min_length=1, max_length=300)
+
+
 class ConfirmProjectRequest(StrictModel):
+    ai_code: bool = False
     candidate_id: str = Field(min_length=1, max_length=120)
     selected_idea: str | None = Field(default=None, max_length=300)
     target_customer: str | None = Field(default=None, max_length=300)
@@ -89,6 +95,11 @@ def create_app(
 ) -> FastAPI:
     database = Database(db_path or os.getenv("AI_OFFICE_DB_PATH", DEFAULT_DATABASE_PATH))
     runner = WorkflowRunner(database, handlers or build_demo_handlers())
+    if live_mode:
+        from backend.research.agent import ResearchAgent
+        from backend.development.design import design
+        if isinstance(getattr(runner.handlers["research"], "__self__", None),ResearchAgent):
+            runner.designer = design
     repository = ProjectRepository(database)
     review_lock = Lock()
     account_models: set[str] | None = None
@@ -178,6 +189,14 @@ def create_app(
         background_tasks.add_task(runner.run_project, created["project_id"])
         return created
 
+    @app.post("/projects/{project_id}/brief")
+    def preview_delivery(project_id: str, request: BriefRequest):
+        from backend.development.brief import contract
+        mode_guard(project_id)
+        if not repository.get_project(project_id):
+            raise HTTPException(404, "프로젝트를 찾지 못했습니다.")
+        return contract(request.selected_idea.strip(), live_mode, ai_code=request.ai_code)
+
     @app.post("/projects/{project_id}/confirm", status_code=status.HTTP_202_ACCEPTED)
     def confirm_project(
         project_id: str,
@@ -186,8 +205,11 @@ def create_app(
     ) -> dict[str, str]:
         mode_guard(project_id)
         validate_available(request.models)
+        if request.ai_code and not runner.designer:
+            raise HTTPException(409,"AI 직접 개발은 LIVE에서 사용할 수 있습니다.")
         try:
             confirmed = runner.confirm_project(
+                ai_code=request.ai_code,
                 project_id=project_id,
                 candidate_id=request.candidate_id,
                 selected_idea=request.selected_idea,
@@ -311,6 +333,12 @@ def create_app(
                 WHERE office_notes.project_id=? AND tasks.status='running'""",(project_id,)).fetchone()
             score = db.execute("SELECT json_extract(payload,'$.details.total') FROM office_notes WHERE project_id=? AND kind='strategy'",(project_id,)).fetchone()
             dev = db.execute("SELECT payload FROM office_notes WHERE project_id=? AND kind='build'",(project_id,)).fetchone()
+        build=json.loads(dev[0]) if dev else {}
+        delivery=build.get("status","waiting")
+        if project["status"]=="completed" and not build.get("version"):
+            delivery="report_only" if delivery=="unsupported" else "review_required"
+        elif delivery=="completed":
+            delivery="verified"
         display_status = project["status"]
         awaiting_action = None
         if display_status == "awaiting_confirmation":
@@ -324,7 +352,8 @@ def create_app(
             "project_id": project_id,
             "status": display_status,
             "assessment": score[0] if score else None,
-            "development": json.loads(dev[0]) if dev else {},
+            "development": build,
+            "delivery_status": delivery,
             "project_mode": mode[0] if mode else "기록 없음",
             "searching": query[0] if query and query[1] == "검색 중" else None,
             "awaiting_action": awaiting_action,
@@ -388,6 +417,8 @@ def create_app(
 
     from backend.development.runtime import install as install_development
     install_development(app,database)
+    from backend.operations import install as install_operations
+    install_operations(app,database,project_status)
     from backend.marketing.performance import install as install_performance
     install_performance(app,database)
     mode_guard = install(app, database, repository, runner, project_status, live_mode)

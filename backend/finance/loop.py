@@ -75,6 +75,12 @@ def score(o,budget,scale):
              7.5 if short is None else 15 if not short else 0,
              2*o.market,o.growth]
     flags=[]
+    if not base["revenue_krw"] and not base["cost_krw"]:
+        parts=[0]*len(parts)
+        flags.append("매출·비용 미산정 · 수익성 평가 보류")
+    elif not base["cost_krw"] and o.startup is None:
+        flags.append("운영비 확인 전 · 수익성 평가 보류")
+        parts[0]=parts[1]=0
     if short is None: flags.append("초기비 또는 자금 미확인")
     elif short: flags.append(f"초기 자금 {short:,}원 부족")
     if be is None: flags.append("고객당 이익이 0원 이하")
@@ -82,11 +88,11 @@ def score(o,budget,scale):
     if rows[0]["profit_krw"]<0: flags.append("고객 30% 시 적자")
     if profit<0: flags.append("기본안 적자")
     return dict(option=o.model_dump(),rows=rows,score=round(sum(parts),2),parts=parts,
-                gap=short,flags=flags,eligible=short==0 and be is not None and profit>=0 and o.customers>0)
+                gap=short,flags=flags,eligible=base["cost_krw"]>0 and short==0 and be is not None and profit>=0 and o.customers>0)
 
 
 def rank(x):
-    return (x["eligible"],x["gap"]==0,x["gap"] is None,x["score"],x["rows"][0]["profit_krw"])
+    return (x["eligible"],bool(x["rows"][2]["cost_krw"]),x["gap"]==0,x["gap"] is None,x["score"],x["rows"][0]["profit_krw"])
 
 
 def better(old,new):
@@ -132,6 +138,8 @@ def export_pair(strategy,version):
     data=Strategy.model_validate(strategy["data"]).model_dump()
     data["pricing_assumptions"]={k:row[k] for k in ("price_krw","monthly_customers","basis")}
     data["revenue_model"]=f"{o['name']} · {o['action']} · 월 고객당 {o['price']:,}원"
+    if version.get("game"):
+        data["revenue_model"]=f"광고 및 선택형 아이템 · DAU 1명당 월 환산 {o['price']:,}원 · 검증 전 가설"
     data["limitations"] += [o["tradeoff"]]+version["flags"]
     data["risks"].append(dict(risk=o["tradeoff"],mitigation=o["action"]))
     f={k:v for k,v in row.items() if k not in ("rate","basis")}

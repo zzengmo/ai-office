@@ -1,0 +1,30 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Studio</title>
+<style>
+*{box-sizing:border-box}body{background:#fbfaf6;color:#242935;font:17px/1.65 system-ui,sans-serif;margin:0;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:1130px;padding:24px 6%;margin:auto}header,.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:12px 0;border-bottom:1px solid}small{color:#5e6470;letter-spacing:.12em;font-size:12px}
+h1{font-size:clamp(35px,6vw,76px);line-height:1.16;letter-spacing:-.06em;margin:30px 0;max-width:800px}p{max-width:640px;color:#505767}
+button{background:#293e88;color:white;border:0;border-radius:28px;padding:14px 23px;font:inherit;cursor:pointer}button:hover{background:#24325a}
+section{margin:64px 0}details{border-top:1px solid #c3c3c3;padding:18px 0}summary{font-weight:650;cursor:pointer}summary::marker{color:#5954ca}
+#work{background:#e6eaff;padding:28px;border-radius:22px}textarea{display:block;width:100%;min-height:100px;margin:16px 0;padding:12px;font:inherit}
+</style>
+<main><header><b id="brand"></b><small>SERVICES　 /　 STUDIO</small></header>
+<section><h1 id="title"></h1><p id="pitch"></p><button id="start">작업 분야 보기 ↓</button></section>
+<section id="work" hidden><h2>함께할 수 있는 일</h2><div id="cards"></div><h3>문의 준비</h3>
+<label>희망 일정과 필요한 작업<textarea id="details"></textarea></label><button id="prepare">문의서 작성</button><p id="letter" style="white-space:pre-wrap"></p><small>작성한 내용은 자동 전송되지 않습니다.</small></section></main>
+<script>
+const project=__PROJECT__,$=id=>document.getElementById(id)
+function home(){
+ document.title=$('brand').textContent=project.brand
+ $('title').textContent=project.headline
+ $('pitch').textContent=project.intro
+ project.services.forEach(text=>{
+  const row=document.createElement('details'),title=document.createElement('summary'),btn=document.createElement('button')
+  title.textContent=text;btn.textContent='이 분야 문의하기'
+  btn.onclick=()=>{$('details').value=text+' · ';$('details').focus()};row.append(title,btn);$('cards').append(row)
+ })
+ $('start').onclick=()=>{$('work').hidden=false;$('work').scrollIntoView()}
+ $('prepare').onclick=()=>{$('letter').textContent=$('details').value.trim()?'안녕하세요. '+project.brand+'에 문의드립니다.\n'+$('details').value.trim()+'\n가능한 일정과 비용을 알려주세요.':'문의할 내용을 입력하세요.'}
+}
+home()
+</script></html>

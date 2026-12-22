@@ -34,10 +34,12 @@ th:first-child,td:first-child{text-align:left;min-width:170px;white-space:normal
 <form id="choose" hidden>
 <h1>사업 방향 확정</h1>
 <label>후보<select id="candidates"></select></label><p id="reason"></p>
+<div id="ai-option" hidden><label><input id="ai-code" style="width:auto" type="checkbox"> AI 직접 개발 · 기존 유형도 새 코드로 제작 (추가 비용)</label></div>
 <label>사업 주제<input id="idea" required maxlength="300"></label>
 <label>대상 고객<input id="customer" maxlength="300"></label>
 <label>초기 예산 (원)<input id="budget" inputmode="numeric" placeholder="선택 사항"></label>
-<button>분석 시작</button>
+<p id="brief" role="status" style="white-space:pre-line;padding:18px;background:#ecf7f5;border-radius:12px"></p>
+<button>결과물 확정 · 분석 시작</button>
 </form>
 <section><h2>최근 프로젝트</h2><p><small>완료한 프로젝트를 선택하면 예상 손익을 비교할 수 있어요.</small></p>
 <div id="comparison"></div><div id="list"></div></section>
@@ -116,7 +118,7 @@ async function load(){
    create(label,'small','원래 질문 · '+item.prompt)
   }
   create(label,'br','')
-  create(label,'small',item.created_at.slice(0,10)+' · '+states[item.status])
+  create(label,'small',item.created_at.slice(0,10)+' · '+(item.delivery_label||states[item.status]))
   const links=create(article,'div','')
   if(item.prompt){
    const reuse=create(links,'button','원문 사용')
@@ -133,13 +135,31 @@ async function load(){
  const {data}=await request(project(chooseId)+'/results/discover')
  field('start').hidden=true
  field('choose').hidden=false
+ field('ai-option').hidden=mode!=='live'
  const options=field('candidates')
  for(const c of data.candidates)options.add(new Option(c.title,c.candidate_id))
+ let briefTimer
+ function updateBrief(){
+  clearTimeout(briefTimer)
+  const selected_idea=field('idea').value.trim()
+  field('brief').textContent=selected_idea?'제작 범위 확인 중…':'제작할 주제를 입력하세요.'
+  if(!selected_idea)return
+  briefTimer=setTimeout(async()=>{
+   try{
+    const plan=await request(project(chooseId)+'/brief',{selected_idea,ai_code:field('ai-code').checked})
+    if(field('idea').value.trim()!==selected_idea)return
+    field('brief').textContent=plan.summary
+    field('brief').style.background=plan.kind==='unsupported'?'#fff1e2':'#ecf7f5'
+   }catch(e){showError(e)}
+  },200)
+ }
+ field('ai-code').onchange=updateBrief
+ field('idea').oninput=updateBrief
  options.onchange=()=>{
   const candidate=data.candidates[options.selectedIndex]
   field('idea').value=candidate.title
   field('customer').value=candidate.target_customer
-  field('reason').textContent=candidate.reason
+  field('reason').textContent=candidate.reason;updateBrief()
  }
  options.onchange()
  const budget=field('budget')
@@ -170,7 +190,7 @@ async function load(){
  submit('choose',()=>{
   const raw=budget.value.replaceAll(',','')
   if(!/^\d{0,15}$/.test(raw)||!field('idea').value.trim())throw Error('사업 주제와 15자리 이내의 원 단위 예산을 확인하세요.')
-  return request(project(chooseId)+'/confirm',{candidate_id:options.value,selected_idea:field('idea').value.trim(),
+  return request(project(chooseId)+'/confirm',{candidate_id:options.value,ai_code:field('ai-code').checked,selected_idea:field('idea').value.trim(),
     target_customer:field('customer').value.trim()||null,budget_krw:raw?Number(raw):null})
  })
 }

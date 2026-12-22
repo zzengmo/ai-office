@@ -27,10 +27,20 @@ class ProjectRepository:
         with self.database.connection() as connection:
             rows = connection.execute(
                 """
-                SELECT project_id, prompt, selected_idea, selected_candidate_id,
-                       status, created_at, updated_at
-                FROM projects
-                ORDER BY created_at DESC
+                SELECT p.project_id, prompt, selected_idea, selected_candidate_id,
+                       p.status, p.created_at, p.updated_at,
+                       CASE WHEN p.status != 'completed' THEN NULL
+                            WHEN json_extract(d.payload,'$.status')='unsupported' THEN '제작 범위 조정 필요'
+                            WHEN json_extract(r.payload,'$.status')='published'
+                                 AND json_extract(r.payload,'$.digest')=json_extract(d.payload,'$.digest')
+                                 AND json_extract(r.payload,'$.version')=json_extract(d.payload,'$.version') THEN '웹 공개 완료'
+                            WHEN json_extract(d.payload,'$.verified')=1 AND json_extract(d.payload,'$.release')>=4 THEN '검수 통과 · 공개 전'
+                            ELSE '보고서 완료 · 결과물 확인 필요'
+                       END AS delivery_label
+                FROM projects p
+                LEFT JOIN office_notes d ON d.project_id=p.project_id AND d.kind='development'
+                LEFT JOIN office_notes r ON r.project_id=p.project_id AND r.kind='release'
+                ORDER BY p.created_at DESC
                 LIMIT ?
                 """,
                 (limit,),

@@ -86,7 +86,7 @@ class ResearchAgent:
             DiscoveryData,
             model_id=agent_input.model_id,
             reasoning_effort=agent_input.reasoning_effort,
-            system_prompt=DISCOVERY_SYSTEM_PROMPT + " 각 후보 reason에 사례, 장점과 위험, 선택 조건을 제시하고 실제 관련 D번호만 연결한다. sources는 서버가 채우니 빈 배열로 둔다.",
+            system_prompt=DISCOVERY_SYSTEM_PROMPT + " 입력에 명시된 업종과 필수 조작, 게임 장르, 제작할 제품을 후보 제목에서 유지한다. 각 후보 reason에 사례, 장점과 위험, 선택 조건을 제시하고 실제 관련 D번호만 연결한다. sources는 서버가 채우니 빈 배열로 둔다.",
             user_prompt=user_message,
         )
         data = parsed.model_dump(mode="json")
@@ -123,6 +123,11 @@ class ResearchAgent:
         ]
         from backend.finance.cost_search import plan as finance_queries
         queries.extend(finance_queries({"selected_idea": selected_idea})[1:])
+        from backend.shared.topics import apparel, game_request
+        sourcing = apparel(selected_idea) and not game_request(selected_idea)
+        if sourcing:
+            queries[:0] = [f"{selected_idea[:45]} 의류 도매몰 사업자 사입 최소주문 수량 단가 샘플 배송 교환 안내",
+                           "동대문 의류 도매 플랫폼 소량 사입 서비스 이용 가이드 배송비 납기 반품"]
         raw_sources: list[dict[str, Any]] = []
         seen_urls: set[str] = set()
         failures = 0
@@ -146,7 +151,7 @@ class ResearchAgent:
             collect(f"{selected_idea} {target_customer} 이용자 조사 보고서 통계 site:go.kr")
         if failures and not raw_sources:
             raise RuntimeError("시장 근거 검색에 실패했습니다. 연결 상태를 확인하고 다시 시도하세요.")
-        sources = self._format_sources(raw_sources[:25], prefix="S")
+        sources = self._format_sources(raw_sources[:35 if sourcing else 25], prefix="S")
         user_message = RESEARCH_USER_PROMPT.format(
             selected_idea=selected_idea,
             problem=problem or "검색으로 확인할 문제 가설",
@@ -213,6 +218,7 @@ class ResearchAgent:
         reasoning_effort: str | None,
         system_prompt: str,
         user_prompt: str,
+        attempts: int = 2,
     ) -> tuple[StructuredT, tuple[UsageRecord, ...]]:
         try:
             from langchain_core.prompts import ChatPromptTemplate
@@ -240,7 +246,7 @@ class ResearchAgent:
         )
         chain = prompt | model
         records = []
-        for attempt in range(2):
+        for attempt in range(attempts):
             try:
                 response = chain.invoke({"user_prompt": user_prompt})
             except Exception as error:

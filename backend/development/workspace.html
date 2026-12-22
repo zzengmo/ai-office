@@ -1,0 +1,69 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Studio</title>
+<style>
+*{box-sizing:border-box}body{background:#eef3ef;color:#142e27;margin:0;font:16px/1.65 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:900px;margin:6vh auto;padding:4vw}section{border-radius:20px;padding:clamp(16px,4vw,36px);margin:20px 0;background:white;box-shadow:0 3px 10px #1c4d3410}
+h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.055em;line-height:1.15;margin:14px 0}
+small{color:#45675d;letter-spacing:.08em}button,input,select{display:block;max-width:100%;font:inherit;border:1px solid #bbcec4;padding:12px;border-radius:10px;background:#f7faf7;color:inherit;margin:6px 0}
+button{background:#15604e;color:white;border:0;cursor:pointer;padding:12px 18px}button:hover{background:#104536}button:disabled{opacity:.75;background:#c3dcd2;color:#142e27}button:disabled.good{background:#146650;color:white}
+.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;border-bottom:1px solid #e3ebe4;padding:10px 0}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:15px}
+input,select,form button,.choice{width:100%}.choice{text-align:left;margin:12px 0}label{min-width:0}progress{width:100%;accent-color:#15604e}
+</style><main><small id="eyebrow"></small><h1 id="title"></h1><p id="lead"></p><section id="box"></section><div id="list"></div></main>
+<script>
+const project=__PROJECT__,spec=project.spec,$=k=>document.getElementById(k)
+function node(p,tag,text){let n=document.createElement(tag);if(text!=null)n.textContent=text;p.append(n);return n}
+document.title=$('title').textContent=spec.title
+const box=$('box')
+
+const key='records:'+project.storage, columns=spec.columns
+let records=[]
+try{records=JSON.parse(localStorage.getItem(key)||'[]')}catch{}
+function home(){
+ $('eyebrow').textContent='MY WORKSPACE  /  이 기기에만 저장'
+ $('lead').textContent=spec.intro
+ const add=node(box,'button',spec.entry+' 추가');add.id='start';add.onclick=editor
+ draw()
+}
+function editor(){
+ box.replaceChildren()
+ const form=node(box,'form')
+ columns.forEach((col,i)=>{
+  let label=node(form,'label',col.label)
+  let el=node(label,col.type==='select'?'select':'input');el.id='field'+i;el.required=true
+  if(col.type==='select')col.choices.forEach(x=>el.add(new Option(x,x)))
+  else{el.type=col.type;el.maxLength=140;if(col.type==='number'){el.step='any';el.min=-1e10;el.max=1e10}}
+ })
+ const submit=node(form,'button','기록 저장');submit.id='save'
+ form.onsubmit=e=>{e.preventDefault();records.unshift(columns.map((_,i)=>$('field'+i).value.trim()));sync();form.reset()}
+}
+function sync(){
+ try{localStorage.setItem(key,JSON.stringify(records))}catch{$('eyebrow').textContent='저장 공간을 확인하세요. CSV 백업 권장'}
+ draw()
+}
+function calc(r){
+ let [a,b]=r.filter((_,i)=>columns[i].type==='number').map(Number)
+ return {count:1,sum:a,product:a*b,difference:a-b}[spec.operation]
+}
+function draw(){
+ const root=$('list');root.replaceChildren()
+ const search=node(root,'input');search.placeholder='기록 검색';search.id='filter'
+ const result=node(root,'section')
+ function show(){
+  result.replaceChildren()
+  const filtered=records.filter(r=>r.join(' ').toLowerCase().includes(search.value.toLowerCase()))
+  node(result,'h2',filtered.length+'건  /  '+filtered.reduce((s,r)=>s+calc(r),0).toLocaleString('ko-KR')+spec.unit).id='summary'
+  filtered.forEach(r=>{
+   const row=node(result,'div');row.className='row'
+   node(row,'span',r.map((v,i)=>columns[i].label+' '+v).join(' · '))
+   node(row,'button','삭제').onclick=()=>{records.splice(records.indexOf(r),1);sync()}
+  })
+  node(result,'button','CSV 저장').onclick=()=>{
+   const cell=v=>'"'+(/^[\s]*[=+@-]/.test(v)?"'":"")+v.replaceAll('"','""')+'"'
+   const csv=[columns.map(c=>c.label),...filtered].map(r=>r.map(cell).join(',')).join('\r\n')
+   let link=document.createElement('a');link.download='records.csv';link.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+  }
+ }
+ search.oninput=show;show()
+}
+home()
+</script></html>

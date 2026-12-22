@@ -8,12 +8,14 @@ from fastapi.responses import FileResponse
 from pydantic import Field
 
 from backend.finance.loop import Option, score
+from backend.finance import games
 from backend.shared.contracts import StrictModel
 
 Money = Annotated[int, Field(strict=True, ge=0, le=1_000_000_000)]
 
 
 class Terms(StrictModel):
+    game: games.Drivers | None = None
     budget: Money | None
     startup: Money | None
     price: Money
@@ -46,7 +48,18 @@ def revise(flow, choice, terms):
     old = {k: original[k] for k in ("price","startup","customers","unit")}
     old.update(budget=flow["state"]["budget"], fixed=sum(c["amount_krw"] for c in costs if c["name"]!="marketing"),
                marketing=sum(c["amount_krw"] for c in costs if c["name"]=="marketing"))
-    changed = [k for k,v in terms.items() if v != old[k]]
+    drivers=terms.get("game")
+    if flow["review"][choice].get("game"):
+        previous=flow["review"][choice]["game"]["inputs"]
+        fields=games.Drivers.model_fields
+        inputs=games.Assumptions(**(drivers or {k:previous[k] for k in fields}),
+              dau=terms["customers"],fixed=terms["fixed"],marketing=terms["marketing"],unit=terms["unit"])
+        result=games.version(inputs,terms["budget"],terms["startup"])
+        changed=[k for k in old if k!="price" and terms[k]!=old[k]]
+        changed.extend(k for k in fields if getattr(inputs,k)!=previous[k])
+        result.update(changed=changed,original=old,budget=terms["budget"])
+        return result
+    changed = [k for k in old if terms[k] != old[k]]
     option = dict(original, **{k:terms[k] for k in ("price","startup","customers","unit")})
     fixed = ([dict(name="기타 월 고정비",amount_krw=terms["fixed"])] if "fixed" in changed
              else [c for c in costs if c["name"]!="marketing"])
@@ -79,14 +92,23 @@ def install(app, database, repo, runner, status, live):
     def evidence(project_id: str):
         state=status(project_id)
         if state["status"]=="completed":
-            from backend.development.runtime import generate
-            generate(database,project_id,manual=True)
+            app.state.load_delivery(project_id)
+            state=status(project_id)
         with database.connection() as db:
             notes={r[0]:json.loads(r[1]) for r in db.execute(
                 "SELECT kind,payload FROM office_notes WHERE project_id=?", (project_id,))}
         results={t["task_key"]:repo.get_result(project_id,t["task_key"]) for t in state["tasks"] if t["status"]=="completed"}
-        return dict(state=state, notes=notes, project=repo.get_project(project_id), results=results,
+        project=repo.get_project(project_id)
+        from backend.shared.topics import game_request
+        if project.get("selected_idea") and game_request(project["selected_idea"]):
+            notes["game_example"]=games.scenario(games.defaults(project["selected_idea"]))
+        return dict(state=state, notes=notes, project=project, results=results,
                     usage=repo.usage(project_id), events=repo.list_events(project_id,limit=10000), flow=repo.finance_review(project_id))
+
+    @app.post("/projects/{project_id}/finance/game")
+    def game_scenario(project_id:str, inputs:games.Assumptions):
+        status(project_id)
+        return games.scenario(inputs)
 
     @app.post("/projects/{project_id}/finance/preview")
     def preview(project_id:str, request:Preview):

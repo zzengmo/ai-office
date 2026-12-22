@@ -37,7 +37,7 @@ class Milestone(Record):
 
 
 class GameRules(Record):
-    kind: Literal["bakery", "dodge", "collection", "unsupported"]
+    kind: Literal["idle", "bakery", "dodge", "runner", "quiz", "collection", "unsupported"]
     seconds: int | None = Field(default=None, ge=5, le=600)
     lives: int | None = Field(default=None, ge=1, le=5)
     points: int | None = Field(default=None, ge=1, le=1000)

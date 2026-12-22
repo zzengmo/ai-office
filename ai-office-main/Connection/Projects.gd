@@ -167,11 +167,11 @@ func start(prompt: String) -> void:
 	title = prompt
 	await submit("new",{"prompt":prompt,"models":models.duplicate(true)})
 
-func confirm(candidate: String, idea: String, customer: String, budget: Variant) -> void:
+func confirm(candidate: String, idea: String, customer: String, budget: Variant, ai_code := false) -> void:
 	if busy or syncing or status != "awaiting_confirmation":
 		return
 	title = idea
-	await submit("confirm",{"candidate_id":candidate,"selected_idea":idea,
+	await submit("confirm",{"ai_code":ai_code,"candidate_id":candidate,"selected_idea":idea,
 		"target_customer":customer if customer else null,"budget_krw":budget,"models":models.duplicate(true)})
 
 func approve_finance(choice: String, version: int) -> void:

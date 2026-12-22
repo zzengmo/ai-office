@@ -24,7 +24,9 @@ SYSTEM += "\nvalue_proposition, revenue_model, pricing_assumptions.basis에 실�
 SYSTEM += """
 확정된 제품이 게임이면 사용자 원문과 확정한 주제로 game_rules를 작성하고 mvp_features와 일치시킨다.
 붕어빵 굽기는 bakery, 우주선이 좌우로 움직여 낙하물을 피하는 게임은 dodge, 무료 뽑기 도감은 collection이다.
+횡스크롤 러닝, 점프와 슬라이드가 있는 달리기는 runner, 객관식 퀴즈는 quiz다. 장르 미지정 간단한 웹게임은 runner를 제안한다.
+방치형 RPG, 키우기, 자동 전투는 idle이다. 기존 작품을 참고해도 원작 캐릭터·이름·이미지는 사용하지 않고 독립 작품을 설계한다.
 다른 게임이나 필수 규칙을 구현할 수 없으면 unsupported, 게임이 아닌 사업은 null로 둔다.
-seconds는 제한 시간(초), lives는 회피 게임 생명 수, points는 주문 성공당 또는 생존 1초당 기본 점수다.
+seconds는 제한 시간(초), lives는 회피 또는 러닝 게임 생명 수, points는 별 획득당, 주문 성공당 또는 생존 1초당 기본 점수다.
 명시되지 않은 수치는 null로 두고 difficulty는 easy, normal, hard 중 선택한다. 수집 게임은 종류만 지정한다.
 """

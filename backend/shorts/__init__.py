@@ -17,11 +17,13 @@ from backend.development.runtime import clean
 from backend.shared.contracts import StrictModel
 from . import youtube
 from .render import render
+from . import capture
 
 Line = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=66)]
 
 
 class Script(StrictModel):
+    record_screen: bool = False
     title: Line
     lines: list[Line] = Field(min_length=3, max_length=6)
 
@@ -88,7 +90,13 @@ def install(app, database, repo, guard, live):
         current = state.get("current", {})
         suggestion = draft(project, repo.get_result(project_id, "marketing")["data"],
                            repo.get_result(project_id, "research")["data"], current)
-        return dict(suggestion=suggestion, current=current, connected=live and youtube.TOKEN.is_file(),
+        from backend.development.runtime import current as get_build
+        with database.connection() as db:
+            site=get_build(db,project_id)
+        can_record=bool(site.get("verified") and site.get("kind") in capture.SUPPORTED and site.get("digest"))
+        if not current and site.get("kind")=="idle":
+            suggestion=dict(title="등불의 숲",lines=["작은 파수꾼이 달빛 숲을 탐험합니다.","자동 전투로 금화를 모으고 성운 검을 강화하세요.","보스에게 섬광을 쏴 보세요. 몇 층까지 갈 수 있을까요?"])
+        return dict(suggestion=suggestion, current=current, recordable=can_record, connected=live and youtube.TOKEN.is_file(),
                     history=[v for v in state.get("versions", {}).values() if v.get("video_id")])
 
     @app.post(base + "/render")
@@ -96,13 +104,29 @@ def install(app, database, repo, guard, live):
         with authorize(project_id, request):
             project, state = load(project_id)
             versions = state.setdefault("versions", {})
-            revision = hashlib.sha256(script.model_dump_json().encode()).hexdigest()[:32]
+            fingerprint=script.model_dump_json(exclude={"record_screen"}).encode()
+            if script.record_screen:
+                from backend.development.runtime import current as get_build, folder as version_path
+                with database.connection() as db:
+                    site=get_build(db,project_id)
+                if not site.get("verified") or site.get("kind") not in capture.SUPPORTED:
+                    raise HTTPException(409,"이 버전은 화면 녹화를 지원하지 않습니다.")
+                html=version_path(database,project_id,site["version"])/"index.html"
+                if not html.exists() or hashlib.sha256(html.read_bytes()).hexdigest()!=site.get("digest"):
+                    raise HTTPException(409,"검수본 파일을 다시 확인하세요.")
+                fingerprint+=site["digest"].encode()
+            revision = hashlib.sha256(fingerprint).hexdigest()[:32]
             destination = folder(project_id) / revision
             if not destination.is_dir():
                 try:
                     with TemporaryDirectory(dir=folder(project_id)) as temp:
                         path = Path(temp)
                         seconds = render(path, script.lines, script.title)
+                        if script.record_screen:
+                            try:
+                                capture.preview(path,html,site["kind"],seconds)
+                            except Exception as exc:
+                                raise HTTPException(503,"브라우저 녹화 실패 · 원본 실행과 FFmpeg를 확인하세요.") from exc
                         finished = path / "ready"
                         finished.mkdir()
                         for name in ("short.mp4", "captions.srt"):
