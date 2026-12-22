@@ -130,6 +130,10 @@ async function load(){
    }
   }
   create(links,'a',item.status==='awaiting_confirmation'?'후보 선택':'열기').href=item.status==='awaiting_confirmation'?root+'/?choose='+encodeURIComponent(id):project(id)+'/desk'
+  if(item.has_shop){
+   create(links,'a','고객 쇼핑몰').href=project(id)+'/shop'
+   create(links,'a','상품 · 회원 · 주문 관리').href=project(id)+'/shop/manage'
+  }
  }
  if(!chooseId)return
  const {data}=await request(project(chooseId)+'/results/discover')

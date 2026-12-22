@@ -1,25 +1,71 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Collection</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f8f7f2;color:#26362d;font:15px/1.65 "Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
-main,header,footer{max-width:1120px;margin:auto;padding:18px 5%}header,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-header{border-bottom:1px solid #d7d9d0}header b{font:700 26px Georgia;letter-spacing:2px}button,select,a{font:inherit;border:1px solid #b4b6ac;color:inherit;background:transparent;cursor:pointer;padding:10px 16px;border-radius:4px;text-decoration:none}
-button:hover,a:hover{border-color:#3a5746}button:disabled{opacity:.42;cursor:default}.primary{color:white;background:#243f32;border-color:#243f32}
-.hero{padding:44px 0 34px;max-width:700px}h1{font-size:clamp(30px,5vw,58px);letter-spacing:-.05em;line-height:1.2;margin:16px 0}small,footer{color:#59695e;font-size:13px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:24px}
-.item{border:0;text-align:left;padding:0;display:grid;gap:5px}.item:hover svg{transform:translateY(-3px)}svg{display:block;width:100%;background:#e4e4dc;border-radius:4px;transition:transform .25s}
-.item:nth-child(2n) svg{background:#d8ded9}.item:nth-child(3n) svg{background:#ebe0da}
-.detail{display:grid;grid-template-columns:1fr 1fr;gap:5%;margin:35px 0}.detail select,.wide{display:block;width:100%;margin:10px 0}
-.row{padding:18px 0;border-bottom:1px solid #d7d9d0}#notice{color:#8d411f;min-height:24px}footer{margin-top:36px;border-top:1px solid #d7d9d0}
-@media(max-width:620px){.detail{display:block}.detail svg{max-height:300px}.hero{padding:24px 0}.grid{grid-template-columns:1fr 1fr;gap:16px 10px}header b{font-size:20px}.item{font-size:14px}}
+:root{--paper:#f7f4ee;--ink:#20231e;--moss:#282e26;--edge:#d9d4ca;--muted:#5e6055}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 "Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main,header,footer{max-width:1440px;margin:auto;padding-inline:clamp(18px,4vw,64px)}
+header,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{min-height:74px;border-bottom:1px solid var(--edge)}
+.brand{padding:0;border:0;text-align:left;font:700 clamp(20px,3vw,29px)/1.1 Georgia,serif;letter-spacing:-.035em}
+button,select,a{font:inherit;border:1px solid var(--edge);color:inherit;background:transparent;cursor:pointer;padding:11px 16px;text-decoration:none}
+button:disabled{opacity:.44;cursor:default}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #90623c;outline-offset:3px}
+button:hover:not(:disabled),a:hover{border-color:currentColor}
+.primary{color:#fff;background:var(--moss);border-color:var(--moss);font-weight:700}
+.hero{margin:22px 0 58px;display:grid;grid-template-columns:1fr;background:var(--moss);color:var(--paper);overflow:hidden}
+.hero.with-image{grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr)}
+.hero-copy{min-height:395px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:clamp(24px,5vw,80px)}
+.hero-image{width:100%;height:100%;min-height:395px;object-fit:cover;object-position:center 45%;display:block}
+.hero h1{white-space:pre-line;margin:0;font-size:clamp(32px,4.55vw,70px);font-weight:650;line-height:1.14;letter-spacing:-.075em}
+.hero p{max-width:33ch;color:#ebeadf;margin:20px 0 30px}
+.hero .primary{background:var(--paper);border-color:var(--paper);color:var(--moss)}
+h1,h2{font-weight:650;letter-spacing:-.05em;line-height:1.2}
+h2{font-size:clamp(25px,3.15vw,41px);margin:0 0 12px}
+small,footer{color:var(--muted);font-size:13px}
+.collection-bar{border-bottom:1px solid var(--edge);padding:0 0 14px;margin-bottom:20px}
+.collection-bar h2{margin:0}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.filters button{border-color:transparent;padding:7px 10px}
+.filters button[aria-pressed="true"]{border-color:var(--ink);font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,2vw,28px);scroll-margin-top:14px}
+.item{border:0;text-align:left;padding:0;display:grid;align-content:start;gap:4px}
+.item[hidden]{display:none}
+.product-photo,svg{aspect-ratio:4/5;display:block;width:100%;object-fit:cover;background:#e8e4d9;margin-bottom:8px}
+.item:hover .product-photo,.item:hover svg{filter:brightness(.97)}
+.item b{font-size:clamp(15px,1.5vw,19px)}
+.item .price,.cost{font-weight:700;font-variant-numeric:tabular-nums}
+.detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.88fr);gap:clamp(24px,6vw,88px);margin:24px 0 56px;align-items:center}
+.detail-copy{max-width:440px}
+.detail-copy .cost{font-size:22px;margin:14px 0 24px}
+.detail label{display:block;font-weight:700;margin-top:12px}
+.detail select,.wide{display:block;width:100%;margin-top:6px;min-height:44px}
+.return,.cart-heading{margin-top:26px}
+.row{padding:18px 0;border-bottom:1px solid var(--edge)}
+.total{margin:22px 0 15px}
+#notice{color:#783d24;min-height:22px}
+footer{margin-top:52px;padding-block:24px;border-top:1px solid var(--edge)}
+@media(max-width:720px){
+ .hero.with-image{grid-template-columns:1fr}
+ .hero-image{order:-1;min-height:0;height:clamp(220px,70vw,360px)}
+ .hero{margin-top:12px;margin-bottom:32px}
+ .hero-copy{min-height:0;padding:24px}
+ .hero h1{font-size:clamp(31px,7.5vw,48px)}
+ .hero p{margin:12px 0 19px}
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:20px}
+ .detail{grid-template-columns:1fr;margin:16px 0 32px}
+ .detail .product-photo,.detail svg{max-height:520px}
+}
 </style>
-<header><b id="brand"></b><button id="basket">쇼핑백 <span id="count"></span></button></header>
-<main id="main"></main><footer>쇼케이스 · S / M / L <span>주문서는 이 기기에만 저장됩니다. 결제와 배송은 진행되지 않습니다.</span></footer>
+<header><button id="brand" class="brand" aria-label="컬렉션 홈"></button><button id="basket">쇼핑백 <span id="count"></span></button></header>
+<main id="main"></main><footer><span id="footer-brand"></span><span>주문서 초안은 이 기기에 저장됩니다.</span></footer>
 <script>
 'use strict'
 const project=__PROJECT__, items=project.products, $=id=>document.getElementById(id), main=$('main')
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const won=n=>n.toLocaleString('ko-KR')+'원',sizes=['S','M','L'],key='shop:'+project.storage+':'+JSON.stringify(items)
+const visuals=project.visuals||{}, category=it=>/팬츠|데님|바지/.test(it.name)?'하의':/재킷|자켓|코트|점퍼/.test(it.name)?'아우터':/원피스/.test(it.name)?'원피스':'상의'
+let filter='전체'
 let cart={},receipt=''
 try{cart=JSON.parse(localStorage.getItem(key)||'{}');receipt=localStorage.getItem(key+'order')||''}catch{}
 function save(){
@@ -31,6 +77,10 @@ function save(){
  try{localStorage.setItem(key,JSON.stringify(cart))}catch{}
 }
 function garment(item,i){
+ const photo=visuals.products?.[i]
+ if(typeof photo==='string'&&/^data:image\/webp;base64,[\w+/=]+$/.test(photo)){
+  return '<img class="product-photo" src="'+photo+'" alt="'+esc(item.name+' '+item.color)+'">'
+ }
  const pants=/팬츠|데님|바지/.test(item.name),dress=/원피스/.test(item.name)
  const hood=/후드|후디/.test(item.name)
  const trim=hood?'<path d="M79 44 Q82 -2 120 14 Q158 -2 161 44 L120 77Z" fill="#263b4a" opacity=".65"/><path d="M110 63v35 M130 63v35 M84 178l13 -23h46l13 23v19H84Z" fill="none" stroke="#211f1f" opacity=".45" stroke-width="2"/>':/셔츠/.test(item.name)&&!/티셔츠/.test(item.name)?'<path d="M89 43L99 86L120 60L141 86L151 43 M120 60V240" stroke="#ffffff" opacity=".6" stroke-width="2" fill="none"/>':''
@@ -39,13 +89,28 @@ function garment(item,i){
  return '<svg viewBox="0 0 240 310" aria-hidden="true"><ellipse cx="120" cy="278" rx="83" ry="7" fill="#273127" opacity=".09"/><path d="'+cut+'" fill="'+color+'" stroke="#384535" stroke-opacity=".25"/><path d="'+(pants?'M72 55H168 M120 55V102 M76 60L96 79 M164 60L144 79':'M86 44 Q120 86 154 44 M68 116L57 73 M172 116L183 73 M81 166L75 225 M162 177L169 223 M119 65L121 152')+'" fill="none" stroke="#101b19" stroke-width="3" opacity=".12"/>'+trim+'</svg>'
 }
 function home(){
- main.innerHTML='<div class="hero"><small>NEW EDIT 　/　01</small><h1>일상에 오래 남을<br>한 벌을 찾는다면</h1><p>'+esc(project.brand)+' 컬렉션 · 입고된 사이즈를 바로 확인하세요.</p><button id="start" class="primary">컬렉션 보기 ↓</button></div><section id="grid" class="grid">'+items.map((it,i)=>'<button class="item" id="item'+i+'">'+garment(it,i)+'<b>'+esc(it.name)+'</b><span>'+esc(it.color)+'　'+won(it.price)+'</span><small>'+(it.stock.some(Boolean)?sizes.filter((_,s)=>it.stock[s]).join(' · '):'품절')+'</small></button>').join('')+'</section>'
+ const hero=typeof visuals.hero==='string'&&/^data:image\/webp;base64,[\w+/=]+$/.test(visuals.hero)
+ const categories=['전체',...new Set(items.map(category))]
+ main.innerHTML='<section class="hero '+(hero?'with-image':'')+'"><div class="hero-copy"><h1>'+
+  esc(visuals.headline||project.brand+' 컬렉션')+'</h1><p>'+esc(visuals.copy||'상품의 색상과 사이즈를 확인하고, 마음에 드는 옷을 쇼핑백에 담아보세요.')+
+  '</p><button id="start" class="primary">컬렉션 보기 ↓</button></div>'+
+  (hero?'<img class="hero-image" src="'+visuals.hero+'" alt="린넨 셔츠와 샌드 팬츠를 착용한 모델">':'')+
+  '</section><div class="line collection-bar"><h2>컬렉션</h2><div class="filters" aria-label="상품 분류">'+
+  categories.map(c=>'<button data-category="'+c+'" aria-pressed="'+(filter===c)+'">'+c+'</button>').join('')+'</div></div>'+
+  '<section id="grid" class="grid">'+items.map((it,i)=>'<button class="item" id="item'+i+'" '+(filter==='전체'||filter===category(it)?'':'hidden')+'>'+
+  garment(it,i)+'<b>'+esc(it.name)+'</b><span class="price">'+won(it.price)+'</span><small>'+esc(it.color)+' · '+
+  (it.stock.some(Boolean)?sizes.filter((_,s)=>it.stock[s]).join(' / '):'품절')+'</small></button>').join('')+'</section>'
  $('start').onclick=()=>$('grid').scrollIntoView({behavior:'smooth'})
+ main.querySelectorAll('[data-category]').forEach(el=>el.onclick=()=>{
+  filter=el.dataset.category
+  main.querySelectorAll('[data-category]').forEach(b=>b.setAttribute('aria-pressed',String(b===el)))
+  items.forEach((it,i)=>{$('item'+i).hidden=filter!=='전체'&&category(it)!==filter})
+ })
  items.forEach((_,i)=>$('item'+i).onclick=()=>detail(i))
 }
 function detail(i){
  const it=items[i]
- main.innerHTML='<button id="back">← 컬렉션</button><div class="detail">'+garment(it,i)+'<div><small>STYLE / 0'+(i+1)+'</small><h2>'+esc(it.name)+'</h2><p>'+won(it.price)+'</p><label>색상<select id="color"></select></label><label>사이즈<select id="size"><option value="">사이즈 선택</option></select></label><p id="notice" role="status"></p><button class="wide primary" id="add" disabled>쇼핑백에 담기</button></div></div>'
+ main.innerHTML='<button class="return" id="back">← 컬렉션</button><div class="detail">'+garment(it,i)+'<div class="detail-copy"><h2>'+esc(it.name)+'</h2><p class="cost">'+won(it.price)+'</p><label>색상<select id="color"></select></label><label>사이즈<select id="size"><option value="">사이즈 선택</option></select></label><p id="notice" role="status"></p><button class="wide primary" id="add" disabled>쇼핑백에 담기</button></div></div>'
  $('back').onclick=home
  items.forEach((p,n)=>{if(p.name===it.name)$('color').add(new Option(p.color,n,false,i===n))})
  $('color').onchange=()=>detail(Number($('color').value))
@@ -60,11 +125,11 @@ function detail(i){
 }
 function basket(){
  let total=0, lines=[]
- main.innerHTML='<button id="back">← 더 둘러보기</button><h1>쇼핑백</h1>'+Object.entries(cart).map(([k,n])=>{
+ main.innerHTML='<button class="return" id="back">← 더 둘러보기</button><h1 class="cart-heading">쇼핑백</h1>'+Object.entries(cart).map(([k,n])=>{
   const [i,s]=k.split('-'),it=items[i],label=it.name+' / '+it.color+' / '+sizes[s]
   total+=it.price*n;lines.push(label+' × '+n+'　'+won(it.price*n))
-  return '<div class="line row"><b>'+esc(label)+'</b><span><button data-key="'+k+'" data-d="-1">−</button>　'+n+'　<button data-key="'+k+'" data-d="1" '+(n>=it.stock[s]?'disabled':'')+'>+</button></span>'+won(it.price*n)+'</div>'
- }).join('')+'<h2 id="total">합계 '+won(total)+'</h2><button id="order" class="primary" '+(lines.length?'':'disabled')+'>주문서 저장</button><p id="notice" role="status"></p><pre id="last" style="white-space:pre-wrap"></pre>'
+  return '<div class="line row"><b>'+esc(label)+'</b><span><button aria-label="수량 줄이기" data-key="'+k+'" data-d="-1">−</button>　'+n+'　<button aria-label="수량 늘리기" data-key="'+k+'" data-d="1" '+(n>=it.stock[s]?'disabled':'')+'>+</button></span>'+won(it.price*n)+'</div>'
+ }).join('')+(lines.length?'':'<p>쇼핑백이 비어 있습니다.</p>')+'<h2 class="total" id="total">합계 '+won(total)+'</h2><button id="order" class="primary" '+(lines.length?'':'disabled')+'>주문서 저장</button><p id="notice" role="status"></p><pre id="last" style="white-space:pre-wrap"></pre>'
  $('back').onclick=home
  main.querySelectorAll('[data-key]').forEach(el=>el.onclick=()=>{cart[el.dataset.key]+=Number(el.dataset.d);save();basket()})
  $('last').textContent=receipt
@@ -76,6 +141,7 @@ function basket(){
  }
  scrollTo(0,0)
 }
-document.title=$('brand').textContent=project.brand
+document.title=$('brand').textContent=$('footer-brand').textContent=project.brand
+$('brand').onclick=()=>{filter='전체';home();scrollTo(0,0)}
 $('basket').onclick=basket;save();home()
 </script></html>

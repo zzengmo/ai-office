@@ -83,9 +83,14 @@ class DeliveryTests(unittest.TestCase):
         with patch("backend.development.runtime.check",side_effect=ValueError("failed")) as verify:
             base=self.project("온라인 쇼핑몰")
             self.assertEqual(verify.call_count,2)
-            self.assertEqual(self.client.get(base+"/status").json()["status"],"failed")
+            state=self.client.get(base+"/status").json()
+            self.assertEqual(state["status"],"completed")
+            self.assertEqual(state["delivery_status"],"failed")
+            self.client.get(base+"/results/report").raise_for_status()
+            self.client.get(base+"/evidence").raise_for_status()
             self.assertEqual(self.client.get(base+"/prototype").status_code,409)
-        self.client.post(base+"/retry").raise_for_status()
+            self.assertEqual(verify.call_count,2)
+        self.client.post(base+"/development/retry",headers={"X-Office-Action":"develop"},json={"version":0}).raise_for_status()
         self.assertTrue(self.client.get(base+"/development").json()["verified"])
 
     def test_revision_failure_keeps_last_reviewed_file(self):

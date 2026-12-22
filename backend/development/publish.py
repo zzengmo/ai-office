@@ -104,7 +104,7 @@ def install(app,database,load,folder,lock):
                 db.execute("INSERT OR REPLACE INTO office_notes VALUES (?, 'release', ?)",
                            (project_id,json.dumps(state,ensure_ascii=False)))
 
-        with lock:
+        with lock(database,project_id):
             with database.connection() as db:
                 row=db.execute("""SELECT p.status,n.payload FROM projects p JOIN office_notes n USING(project_id)
                                    WHERE project_id=? AND kind='development'""",(project_id,)).fetchone()

@@ -420,8 +420,8 @@ func refresh() -> void:
 	run_bar.visible = not entry.visible
 	dashboard.visible = api.results.has("research")
 	report.disabled = not api.results.has("report")
-	web.visible = api.mode == 2 and api.status == "completed"
-	web.text = "제작 범위" if api.development.get("status") == "unsupported" else "결과물"
+	web.visible = api.mode == 2 and (api.status == "completed" or api.development.get("commerce",false))
+	web.text = "쇼핑몰 운영" if api.development.get("commerce",false) else ("제작 범위" if api.development.get("status") == "unsupported" else "결과물")
 	latest.text = "직원을 클릭해 말을 걸거나 담당 업무를 확인해 보세요."
 	if api.logs:
 		latest.text = api.logs.back().message
@@ -1101,7 +1101,8 @@ func open_report() -> void:
 		for section in result.data.sections:
 			UI.paragraph(content,Results.brief(section.body,80),UI.MUTED,15)
 func prototype_link(route: String) -> void:
-	if api.status!="completed" or api.mode!=2 or not (api.base_url.begins_with("https://") or api.base_url.begins_with("http://")):
+	var shop_ready: bool = route in ["shop","shop/manage"] and api.development.get("commerce",false)
+	if (api.status!="completed" and not shop_ready) or api.mode!=2 or not (api.base_url.begins_with("https://") or api.base_url.begins_with("http://")):
 		toast("서버 연결과 프로젝트 완료 상태를 확인하세요.")
 		return
 	if OS.shell_open(api.base_url+"/projects/"+api.id.uri_encode()+"/"+route)!=OK:
@@ -1113,6 +1114,9 @@ func developer_panel(parent: Node) -> void:
 		UI.button(parent,"연결 설정",open_connection)
 		return
 	if api.status != "completed":
+		if api.development.get("commerce",false):
+			UI.button(parent,"고객 쇼핑몰 열기 ↗",prototype_link.bind("shop"),true)
+			UI.button(parent,"상품 · 회원 · 주문 관리 ↗",prototype_link.bind("shop/manage"),true)
 		UI.paragraph(parent,Results.brief(api.title,40),UI.MINT,18)
 		UI.paragraph(parent,api.development.get("label","마케팅 완료 후 시작해요."))
 		var progress := ProgressBar.new()
@@ -1132,12 +1136,19 @@ func developer_panel(parent: Node) -> void:
 		UI.button(root,"다시 연결",open_staff.bind(5))
 		return
 	UI.paragraph(root,Results.brief(data.name,38),UI.MINT,18)
+	if data.get("commerce",false):
+		UI.button(root,"고객 쇼핑몰 열기 ↗",prototype_link.bind("shop"),true)
+		UI.button(root,"상품 · 회원 · 주문 관리 ↗",prototype_link.bind("shop/manage"),true)
 	if api.server_kind == "LIVE":
 		UI.button(root,"AI 개발실 · 새 기능 요청 ↗",open_desk.bind("development"),true)
 	if data.get("status") == "unsupported":
 		UI.paragraph(root,"제작 범위",UI.INK,18)
 		UI.paragraph(root,data.message,UI.BAD,16)
 		UI.paragraph(root,"사업계획서는 보고서에서 확인하세요.",UI.MUTED,15)
+		return
+	if not data.get("verified",false):
+		UI.paragraph(root,data.get("message","사업계획서가 저장됐어요. 웹 제작 상태를 확인하세요."),UI.MUTED,16)
+		UI.button(root,"제작 상태 · 재시도 ↗",open_desk.bind("development"),true)
 		return
 	Results.metric(root,"결과물  v%d" % int(data.version),"브라우저 검수 완료" if data.verified else "검수 필요")
 	var screen := TextureRect.new()

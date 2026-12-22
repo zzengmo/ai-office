@@ -10,6 +10,7 @@ __pycache__/
 *.bak
 AI_Jaemoo/demo_result.json
 backend/data/shorts/
+backend/data/shop_trial/
 *.db.lock
 youtube-client*.json
 youtube-token*.json

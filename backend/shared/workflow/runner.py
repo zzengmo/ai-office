@@ -119,7 +119,7 @@ class WorkflowRunner:
         with self.database.transaction() as db:
             db.execute("""UPDATE office_notes SET payload=json_set(payload,
                 '$.status','failed','$.label','제작 중단')
-                WHERE kind='build' AND json_extract(payload,'$.status')='running'""")
+                WHERE kind='build' AND json_extract(payload,'$.status') IN ('queued','running')""")
 
     def _validate_input(self, item):
         if not item.input["prompt"].strip() or not item.project_id:
@@ -664,9 +664,6 @@ class WorkflowRunner:
             usage = ()
             try:
                 self._validate_input(agent_input)
-                if task_key == "report":
-                    from backend.development.runtime import generate
-                    generate(self.database,project_id,designer=self.designer)
                 from backend import trace
                 with trace.recording(self.database, project_id, task_key,
                                      {k: agent_input.previous_results[k] for k in DEPENDENCIES[task_key]}):
@@ -723,6 +720,10 @@ class WorkflowRunner:
                 )
                 return
             if task_key == "discover":
+                return
+            if task_key == "report":
+                from backend.development.runtime import run_delivery
+                run_delivery(self.database, project_id, designer=self.designer, background=True)
                 return
 
     @staticmethod
@@ -980,8 +981,6 @@ class WorkflowRunner:
                     ),
                 )
             if task_key == "report":
-                ready=connection.execute("""SELECT json_extract(payload,'$.verified') FROM office_notes
-                                         WHERE project_id=? AND kind='development'""",(project_id,)).fetchone()
                 connection.execute(
                     """
                     UPDATE projects SET status = 'completed', updated_at = ?
@@ -989,13 +988,19 @@ class WorkflowRunner:
                     """,
                     (now, project_id),
                 )
+                from backend.development.runtime import current, note
+                delivery = current(connection, project_id)
+                note(connection, project_id, "build", dict(step=0, status="queued",
+                     label="보고서 저장 · 제작 대기", version=delivery.get("version")))
+                connection.execute("DELETE FROM office_notes WHERE project_id=? AND kind='delivery_request'",
+                                   (project_id,))
                 _insert_event(
                     connection,
                     project_id=project_id,
                     event_type="project_completed",
                     task_id=task_id,
                     result_id=result_id,
-                    message="보고서와 검수한 결과물을 저장했습니다." if ready and ready[0] else "보고서 저장 · 결과물 제작 범위 조정 필요",
+                    message="사업계획서를 저장했습니다. 결과물 제작 상태는 개발 화면에서 확인하세요.",
                     created_at=now,
                 )
 

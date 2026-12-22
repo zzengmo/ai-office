@@ -219,6 +219,7 @@ class ResearchAgent:
         system_prompt: str,
         user_prompt: str,
         attempts: int = 2,
+        images: tuple[str, ...] = (),
     ) -> tuple[StructuredT, tuple[UsageRecord, ...]]:
         try:
             from langchain_core.prompts import ChatPromptTemplate
@@ -248,7 +249,13 @@ class ResearchAgent:
         records = []
         for attempt in range(attempts):
             try:
-                response = chain.invoke({"user_prompt": user_prompt})
+                if images:
+                    from langchain_core.messages import HumanMessage, SystemMessage
+                    content = [{"type": "text", "text": user_prompt}]
+                    content.extend({"type": "image_url", "image_url": {"url": image}} for image in images)
+                    response = model.invoke([SystemMessage(content=system_prompt), HumanMessage(content=content)])
+                else:
+                    response = chain.invoke({"user_prompt": user_prompt})
             except Exception as error:
                 records.append(UsageRecord(model_id=model_id, status="failed"))
                 raise StageFailure(f"LLM 결과 생성 실패: {type(error).__name__}",

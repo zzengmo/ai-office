@@ -2,11 +2,13 @@
 import hashlib
 import json
 import re
+import shutil
 import threading
+from weakref import WeakValueDictionary
 from datetime import datetime, timezone
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from fastapi import HTTPException, Request
+from fastapi import BackgroundTasks, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import Field, HttpUrl
 
@@ -14,9 +16,21 @@ from backend.shared.contracts import StrictModel
 from . import build, render
 from .games import SUPPORTED, classify, rules_for, describe
 from .brief import contract
-from . import sourcing, design, agent
+from . import sourcing, design, agent, figma
 
-LOCK = threading.Lock()
+_locks = WeakValueDictionary()
+_locks_guard = threading.Lock()
+
+
+def project_lock(database, project_id):
+    key = (database.path, project_id)
+    with _locks_guard:
+        lock = _locks.get(key)
+        if lock is None:
+            lock = _locks[key] = threading.RLock()
+        return lock
+
+
 TYPES = {
  "idle": ("원정 시작", ["자동 전투","레벨업","장비 강화","보스전","진행 저장과 방치 보상"]),
  "custom": ("앱 실행", ["사용자 요구사항에 맞춘 웹 앱"]),
@@ -49,6 +63,14 @@ class Revision(StrictModel):
 class CodeRequest(StrictModel):
     version: int = Field(ge=0,strict=True)
     request: str = Field(min_length=1,max_length=1000)
+    figma_desktop: str | None = Field(default=None, max_length=1000)
+    figma_mobile: str | None = Field(default=None, max_length=1000)
+    background: bool = False
+    visual_review: bool = False
+
+
+class RetryBuild(StrictModel):
+    version: int = Field(ge=0,strict=True)
 
 
 class ExternalLink(StrictModel):
@@ -178,6 +200,12 @@ def check(path, kind):
         for width in (390,1200):
             page.set_viewport_size(dict(width=width,height=800))
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+            if kind == "apparel" and width == 390:
+                from .checks import exercise
+                page.screenshot(path=path/"mobile.png")
+                exercise(page,kind)
+                page.evaluate("localStorage.clear()")
+                page.reload()
         page.click("#start")
         if kind in ("apparel","quiz","runner","workspace","portfolio","idle"):
             from .checks import exercise
@@ -258,19 +286,69 @@ def current(db,pid):
     return json.loads(row[0]) if row else {}
 
 
-def generate(database,pid,request="",version=None,manual=False,catalog=None,designer=None,link=None,profile=None,force_code=False):
-    with LOCK:
+def build_state(db, pid):
+    row = db.execute("SELECT payload FROM office_notes WHERE project_id=? AND kind='build'", (pid,)).fetchone()
+    return json.loads(row[0]) if row else {}
+
+
+def queue_delivery(database, pid, version, options=None):
+    lock = project_lock(database, pid)
+    if not lock.acquire(blocking=False):
+        raise HTTPException(409, "이 프로젝트의 제작 또는 공개 작업이 진행 중입니다.")
+    try:
+        with database.transaction() as db:
+            project = db.execute("SELECT status FROM projects WHERE project_id=?", (pid,)).fetchone()
+            if not project or project[0] != "completed":
+                raise HTTPException(409, "사업계획서를 먼저 저장하세요.")
+            previous = current(db, pid)
+            if previous.get("version", 0) != version:
+                raise HTTPException(409, "최신 검수 버전을 다시 열어 주세요.")
+            if build_state(db, pid).get("status") in ("queued", "running"):
+                raise HTTPException(409, "이미 이 프로젝트의 제작을 요청했습니다.")
+            if options is not None:
+                note(db,pid,"delivery_request",options)
+            note(db, pid, "build", dict(step=0,status="queued",label="제작 대기",version=version or None))
+    finally:
+        lock.release()
+
+
+def run_delivery(database, pid, **options):
+    """The business report has already been committed before this runs."""
+    with project_lock(database, pid):
+        try:
+            generate(database, pid, **options)
+        except Exception as exc:
+            detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
+            with database.transaction() as db:
+                old = current(db, pid)
+                version = old.get("version") if old.get("verified") else None
+                note(db, pid, "build", dict(step=0,status="failed",version=version,
+                     label="제작 실패 · 이전 버전 유지" if version else "제작 실패 · 보고서 저장됨",
+                     error=clean(str(detail))[:350]))
+
+
+def generate(database,pid,request="",version=None,manual=False,catalog=None,designer=None,link=None,profile=None,
+             force_code=False,design_links=None,background=False,visual_review=False):
+    with project_lock(database,pid):
         with database.connection() as db:
             status=db.execute("SELECT status FROM projects WHERE project_id=?",(pid,)).fetchone()
             if not status:
                 raise HTTPException(404,"프로젝트를 찾지 못했습니다.")
-            if manual and status[0]!="completed":
+            if (manual or background) and status[0]!="completed":
                 raise HTTPException(409,"보고서를 먼저 완성하세요.")
             old=current(db,pid)
+            if not background and build_state(db,pid).get("status") == "queued":
+                raise HTTPException(409,"이미 예약된 제작이 진행될 때까지 기다려 주세요.")
             if version is not None and old.get("version",0)!=version:
                 raise HTTPException(409,"변경된 버전을 다시 열어 주세요.")
             raw=build(db,pid)
-            if old.get("kind")=="custom" and not request and old.get("verified") and (folder(database,pid,old["version"])/"index.html").is_file():
+            if (old.get("kind")=="custom" and not request and old.get("verified")
+                    and (folder(database,pid,old["version"])/"index.html").is_file()):
+                if background:
+                    # A report rerun keeps the independently reviewed website version.
+                    with database.transaction() as write:
+                        note(write,pid,"build",dict(step=10,label="기존 검수본 사용",status="completed",version=old["version"]))
+                        write.execute("DELETE FROM office_notes WHERE project_id=? AND kind='delivery_request'",(pid,))
                 return old
             brief=db.execute("SELECT json_extract(payload,'$.kind') FROM office_notes WHERE project_id=? AND kind='brief'",(pid,)).fetchone()
             ai_requested=brief and brief[0]=="custom"
@@ -292,7 +370,7 @@ def generate(database,pid,request="",version=None,manual=False,catalog=None,desi
                 if model["kind"] != "apparel":
                     raise HTTPException(409, "의류몰에서만 상품을 편집할 수 있습니다.")
                 model.update(brand=catalog.brand, products=[p.model_dump() for p in catalog.products])
-            if old and not request and all(old.get(k)==v for k,v in model.items()) and (
+            if old and not request and not background and all(old.get(k)==v for k,v in model.items()) and (
                 old.get("status") == "unsupported" or (folder(database,pid,old["version"])/"index.html").exists()
             ):
                 return old
@@ -304,6 +382,7 @@ def generate(database,pid,request="",version=None,manual=False,catalog=None,desi
             with database.transaction() as db:
                 note(db,pid,"development",result)
                 note(db,pid,"build",dict(step=0, status="unsupported", label="게임 규칙 지원 범위 확인"))
+                db.execute("DELETE FROM office_notes WHERE project_id=? AND kind='delivery_request'",(pid,))
             return result
         path=folder(database,pid,v)
         while path.exists():
@@ -337,8 +416,21 @@ def generate(database,pid,request="",version=None,manual=False,catalog=None,desi
                 previous=folder(database,pid,old["version"]) if old.get("version") else None
                 if link and old.get("kind")=="custom":
                     repairs,checks=agent.relink(previous,path,model)
+                    if old.get("design_reference"):
+                        model["design_reference"] = old["design_reference"]
+                        for role in model["design_reference"]:
+                            shutil.copyfile(previous/f"reference-{role}.png", path/f"reference-{role}.png")
                 else:
-                    repairs,checks=agent.create(database,pid,path,model,raw,previous,request,progress,remember)
+                    references = {role: figma.read(url) for role, url in (design_links or {}).items()}
+                    if references:
+                        remember("디자인", "Figma 시안 불러오기", " · ".join(
+                            f"{role} {frame.width}×{frame.height}" for role, frame in references.items()))
+                    repairs,checks=agent.create(database,pid,path,model,raw,previous,request,progress,remember,
+                                                references=references,visual_review=visual_review)
+                    if references:
+                        model["design_reference"] = {role: {"name": frame.name, "width": frame.width,
+                                                            "height": frame.height}
+                                                     for role, frame in references.items()}
             else:
                 html=render(model)
                 progress(5)
@@ -371,12 +463,16 @@ def generate(database,pid,request="",version=None,manual=False,catalog=None,desi
                 if custom:
                     for file in ("body.html","style.css","app.js","requirements.json"):
                         archive.write(path/file,file)
+                    if (path/"assets.json").is_file():
+                        archive.write(path/"assets.json","assets.json")
             digest=hashlib.sha256(content).hexdigest()
             if not custom:
                 checks = ["390px · 1200px 첫 화면 폭", "주요 조작 흐름", "스크립트 오류 확인"]
+                if kind == "apparel":
+                    checks[1] = "390px · 1200px 필터, 사이즈, 쇼핑백, 주문서 저장"
             if model.get("link"):
                 checks.append("외부 링크 표시 및 HTTPS 형식")
-            result=dict(**model, version=v,verified=True,preview=(path/"preview.png").exists(),
+            result=dict(**model, version=v,verified=True,preview=(path/"preview.png").exists(),mobile_preview=(path/"mobile.png").exists(),
                         digest=digest,checks=checks,zip_digest=hashlib.sha256((path/"source.zip").read_bytes()).hexdigest(),
                         repairs=repairs, created=datetime.now(timezone.utc).isoformat(timespec="seconds"),mode=raw["mode"],
                         request=clean(request) or "승인안 반영", source_ids=raw["source_ids"],
@@ -389,8 +485,12 @@ def generate(database,pid,request="",version=None,manual=False,catalog=None,desi
                     note(db,pid,"brief",contract(raw["topic"],raw["mode"]=="LIVE",ai_code=kind=="custom"))
                 if doc:
                     note(db,pid,"sourcing",doc)
+                if kind=="apparel":
+                    from backend.commerce import store
+                    store.ensure(db,pid,result)
                 note(db,pid,"build",dict(step=10,label="검수 통과 · 공개 대기",status="completed",version=v))
                 db.execute("INSERT INTO prototype_versions VALUES (?,?,?)",(pid,v,json.dumps(result,ensure_ascii=False)))
+                db.execute("DELETE FROM office_notes WHERE project_id=? AND kind='delivery_request'",(pid,))
             remember("총괄","검수본 저장"," · ".join(checks))
             return result
         except Exception as error:
@@ -412,6 +512,13 @@ def install(app,database):
             if row[0]!="completed":
                 raise HTTPException(409,"사업계획서 확정 후 열 수 있습니다.")
             result=current(db,pid)
+            build_info = build_state(db,pid)
+            if not result or (result.get("verified") and not (folder(database,pid,result["version"])/"index.html").exists()):
+                missing = bool(result.get("verified"))
+                return dict(status="failed" if missing else build_info.get("status","waiting"),
+                            version=result.get("version",0),name="웹 결과물",
+                            missing=missing,
+                            message=build_info.get("error") or build_info.get("label") or "제작을 다시 요청할 수 있습니다.")
             if result.get("status")=="unsupported" and result.get("release",1)<5:
                 raw=build(db,pid)
                 if contract(raw["topic"],raw["mode"]=="LIVE")["kind"]=="idle":
@@ -425,16 +532,14 @@ def install(app,database):
                     return generate(database,pid,manual=True)
         if result.get("status") == "unsupported":
             return result
-        if not result or not (folder(database,pid,result["version"])/"index.html").exists():
-            return generate(database,pid,manual=True)
         return result
 
     app.state.load_delivery=load
     from .publish import install as install_publish
-    install_publish(app,database,load,folder,LOCK)
+    install_publish(app,database,load,folder,project_lock)
 
     @app.post("/projects/{project_id}/development/code")
-    def develop(project_id:str,body:CodeRequest,request:Request):
+    def develop(project_id:str,body:CodeRequest,request:Request,background_tasks:BackgroundTasks):
         if (request.headers.get("x-office-action")!="develop" or
                 request.headers.get("sec-fetch-site","same-origin")!="same-origin"):
             raise HTTPException(403,"프로젝트 결과물 화면에서 요청하세요.")
@@ -447,9 +552,38 @@ def install(app,database):
             if not mode or json.loads(mode[0])!="LIVE":
                 raise HTTPException(409,"LIVE 프로젝트를 확인하세요.")
         try:
-            return generate(database,project_id,body.request.strip(),body.version,True,force_code=True)
+            links = {k: v.strip() for k, v in (("desktop", body.figma_desktop), ("mobile", body.figma_mobile))
+                     if v and v.strip()}
+            for role,url in links.items():
+                file_key,node_id=figma.frame_id(url)
+                links[role]=f"https://www.figma.com/design/{file_key}?node-id={node_id.replace(':','-')}"
+            options = dict(request=clean(body.request.strip()), version=body.version, manual=True,
+                           force_code=True,design_links=links,visual_review=body.visual_review)
+            if body.background:
+                queue_delivery(database,project_id,body.version,options)
+                background_tasks.add_task(run_delivery,database,project_id,background=True,**options)
+                from fastapi.responses import JSONResponse
+                return JSONResponse({"status":"queued"},status_code=202)
+            return generate(database,project_id,**options)
         except (RuntimeError,ValueError) as error:
             raise HTTPException(409,clean(str(error))[:380]) from error
+
+    @app.post("/projects/{project_id}/development/retry",status_code=202)
+    def retry_build(project_id:str,body:RetryBuild,request:Request,background_tasks:BackgroundTasks):
+        if (request.headers.get("x-office-action")!="develop" or
+                request.headers.get("sec-fetch-site","same-origin")!="same-origin"):
+            raise HTTPException(403,"프로젝트 결과물 화면에서 요청하세요.")
+        with database.connection() as db:
+            row=db.execute("SELECT payload FROM office_notes WHERE project_id=? AND kind='delivery_request'",
+                           (project_id,)).fetchone()
+            last=json.loads(row[0]) if row and build_state(db,project_id).get("status")=="failed" else {}
+        options=last if last.get("force_code") and last.get("version")==body.version else dict(version=body.version)
+        if options.get("force_code") and app.state.mode!="live":
+            raise HTTPException(409,"LIVE 서버에서 마지막 AI 제작을 다시 요청하세요.")
+        queue_delivery(database,project_id,body.version,options)
+        background_tasks.add_task(run_delivery,database,project_id,background=True,
+                                  designer=app.state.runner.designer,**options)
+        return {"status":"queued"}
 
     @app.post("/projects/{project_id}/development/link")
     def update_link(project_id:str,body:ExternalLink):
@@ -490,6 +624,9 @@ def install(app,database):
         with database.connection() as db:
             result["history"]=[dict(version=r[0],request=r[1]) for r in db.execute(
                 "SELECT version,json_extract(payload,'$.request') FROM prototype_versions WHERE project_id=? ORDER BY version DESC",(project_id,))]
+            from backend.shared.topics import apparel
+            selected=db.execute("SELECT selected_idea,prompt FROM projects WHERE project_id=?",(project_id,)).fetchone()
+            result["commerce"]=result.get("kind")=="apparel" or apparel(selected[0] or selected[1])
         return result
 
     @app.post("/projects/{project_id}/development/revise")
@@ -503,24 +640,37 @@ def install(app,database):
         info=load(project_id)
         if info.get("status") == "unsupported" and version is None:
             raise HTTPException(422, info["message"])
+        if version is None and not info.get("verified"):
+            raise HTTPException(409,"보고서는 완료됐으며 웹 검수본은 아직 준비되지 않았습니다.")
         v=version if version is not None else info["version"]
         with database.connection() as db:
             if not db.execute("SELECT 1 FROM prototype_versions WHERE project_id=? AND version=?",(project_id,v)).fetchone():
                 raise HTTPException(404,"저장된 버전이 없습니다.")
         return FileResponse(folder(database,project_id,v)/"index.html",headers={"Cache-Control":"no-store",
-            "Content-Security-Policy":"frame-src 'self'; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"})
+            "Content-Security-Policy":"frame-src 'self'; default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"})
 
     @app.get("/projects/{project_id}/development/preview")
-    def preview(project_id:str):
+    def preview(project_id:str,mobile:bool=False):
         info=load(project_id)
-        if not info["preview"]:
+        if not info.get("mobile_preview" if mobile else "preview"):
             raise HTTPException(404,"미리보기를 생성하지 못했습니다.")
-        return FileResponse(folder(database,project_id,info["version"])/"preview.png",headers={"Cache-Control":"no-store"})
+        return FileResponse(folder(database,project_id,info["version"])/("mobile.png" if mobile else "preview.png"),
+                            headers={"Cache-Control":"no-store"})
+
+    @app.get("/projects/{project_id}/development/reference/{role}")
+    def reference(project_id: str, role: str):
+        info = load(project_id)
+        if role not in ("desktop", "mobile") or role not in info.get("design_reference", {}):
+            raise HTTPException(404, "이 화면에 적용한 Figma 시안이 없습니다.")
+        return FileResponse(folder(database, project_id, info["version"])/f"reference-{role}.png",
+                            media_type="image/png", headers={"Cache-Control":"no-store"})
 
     @app.get("/projects/{project_id}/development/source")
     def source(project_id:str):
         info=load(project_id)
         if info.get("status") == "unsupported":
             raise HTTPException(422, info["message"])
+        if not info.get("verified"):
+            raise HTTPException(409,"내려받을 검수본이 아직 없습니다.")
         return FileResponse(folder(database,project_id,info["version"])/"source.zip",
                             filename=f"prototype-v{info['version']}.zip")

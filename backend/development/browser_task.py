@@ -41,8 +41,28 @@ def inspect():
                 raise ValueError(errors[0])
             if not body.evaluate("b=>b.scrollWidth<=innerWidth+1"):
                 raise ValueError(str(width)+"px 가로 넘침")
-            if width==1200:
-                page.screenshot(path="preview.png")
+            images_loaded = body.evaluate("""async body => {
+                const images = [...body.querySelectorAll('img')];
+                images.forEach(image => image.loading = 'eager');
+                const checks = images.map(image => image.decode().then(() => image.naturalWidth > 0, () => false));
+                return (await Promise.all(checks)).every(Boolean);
+            }""")
+            if not images_loaded:
+                raise ValueError(str(width)+"px · 표시할 사진을 불러오지 못했습니다.")
+            first = "preview" if width==1200 else "mobile"
+            page.screenshot(path=first+".png", animations="disabled")
+            lower = Path(first+"-lower.png")
+            lower.unlink(missing_ok=True)
+            scrolled = body.evaluate("""body => {
+                const doc = body.ownerDocument, view = doc.defaultView;
+                const remaining = doc.scrollingElement.scrollHeight - view.innerHeight;
+                if (remaining < 160) return false;
+                view.scrollTo({top: Math.min(remaining, view.innerHeight - 80), behavior: 'instant'});
+                return true;
+            }""")
+            if scrolled:
+                page.screenshot(path=lower, animations="disabled")
+                body.evaluate("b => b.ownerDocument.defaultView.scrollTo({top:0,behavior:'instant'})")
             for step in spec["checks"]:
                 el=frame.locator("#"+step["target"])
                 out=frame.locator("#"+step["observe"])

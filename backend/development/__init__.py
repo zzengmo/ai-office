@@ -41,7 +41,7 @@ def render(model):
     template = Path(__file__).with_name(templates.get(model["kind"], "prototype.html")).read_text(encoding="utf8")
     public=model
     if model["kind"] in ("idle","runner","apparel","workspace","quiz","portfolio"):
-        public={key:model[key] for key in ("brand","storage","spec","rules","products","headline","intro","services") if key in model}
+        public={key:model[key] for key in ("brand","storage","spec","rules","products","headline","intro","services","visuals") if key in model}
     template=template.replace("__PROJECT__",json.dumps(public,ensure_ascii=False).replace("<",r"\u003c"))
     if model.get("link"):
         link=model["link"]

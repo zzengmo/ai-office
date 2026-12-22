@@ -21,6 +21,91 @@ CREATE TABLE IF NOT EXISTS projects (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS shops (
+    id TEXT PRIMARY KEY REFERENCES projects(project_id),
+    name TEXT NOT NULL,
+    headline TEXT NOT NULL,
+    introduction TEXT NOT NULL,
+    showcase INTEGER NOT NULL DEFAULT 0 CHECK (showcase IN (0,1))
+);
+
+CREATE TABLE IF NOT EXISTS shop_products (
+    id TEXT PRIMARY KEY,
+    shop_id TEXT NOT NULL REFERENCES shops(id),
+    name TEXT NOT NULL,
+    category TEXT NOT NULL,
+    price INTEGER NOT NULL CHECK (price >= 0),
+    description TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('active','hidden','archived')),
+    revision INTEGER NOT NULL DEFAULT 1,
+    seed_image TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS shop_products_shop ON shop_products(shop_id, state);
+
+CREATE TABLE IF NOT EXISTS shop_variants (
+    id TEXT PRIMARY KEY,
+    product_id TEXT NOT NULL REFERENCES shop_products(id),
+    color TEXT NOT NULL,
+    size TEXT NOT NULL,
+    stock INTEGER NOT NULL CHECK (stock >= 0),
+    enabled INTEGER NOT NULL CHECK (enabled IN (0,1)),
+    UNIQUE(product_id,color,size)
+);
+
+CREATE TABLE IF NOT EXISTS shop_images (
+    id TEXT PRIMARY KEY,
+    product_id TEXT NOT NULL REFERENCES shop_products(id),
+    image BLOB NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS shop_images_product ON shop_images(product_id, created_at);
+
+CREATE TABLE IF NOT EXISTS shop_members (
+    id TEXT PRIMARY KEY,
+    shop_id TEXT NOT NULL REFERENCES shops(id),
+    email TEXT,
+    name TEXT NOT NULL,
+    salt BLOB,
+    password_hash BLOB,
+    state TEXT NOT NULL CHECK (state IN ('active','suspended','deleted')),
+    created_at TEXT NOT NULL,
+    UNIQUE(shop_id,email)
+);
+
+CREATE TABLE IF NOT EXISTS shop_sessions (
+    token_hash TEXT PRIMARY KEY,
+    member_id TEXT NOT NULL REFERENCES shop_members(id) ON DELETE CASCADE,
+    expires INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS shop_orders (
+    id TEXT PRIMARY KEY,
+    shop_id TEXT NOT NULL REFERENCES shops(id),
+    member_id TEXT NOT NULL REFERENCES shop_members(id),
+    request_id TEXT NOT NULL,
+    total INTEGER NOT NULL CHECK (total >= 0),
+    state TEXT NOT NULL CHECK (state IN ('received','confirmed','shipped','delivered','cancelled')),
+    recipient TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    address TEXT NOT NULL,
+    tracking TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    UNIQUE(shop_id, member_id, request_id)
+);
+CREATE INDEX IF NOT EXISTS shop_orders_shop ON shop_orders(shop_id, created_at);
+
+CREATE TABLE IF NOT EXISTS shop_order_items (
+    order_id TEXT NOT NULL REFERENCES shop_orders(id),
+    variant_id TEXT NOT NULL REFERENCES shop_variants(id),
+    product_name TEXT NOT NULL,
+    color TEXT NOT NULL,
+    size TEXT NOT NULL,
+    unit_price INTEGER NOT NULL CHECK (unit_price >= 0),
+    quantity INTEGER NOT NULL CHECK (quantity > 0),
+    PRIMARY KEY(order_id, variant_id)
+);
+
 CREATE TABLE IF NOT EXISTS tasks (
     task_id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id TEXT NOT NULL REFERENCES projects(project_id),

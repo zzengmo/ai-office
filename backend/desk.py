@@ -91,15 +91,21 @@ def install(app, database, repo, runner, status, live):
     @app.get("/projects/{project_id}/evidence")
     def evidence(project_id: str):
         state=status(project_id)
+        delivery = None
         if state["status"]=="completed":
-            app.state.load_delivery(project_id)
+            delivery = app.state.load_delivery(project_id)
             state=status(project_id)
         with database.connection() as db:
             notes={r[0]:json.loads(r[1]) for r in db.execute(
-                "SELECT kind,payload FROM office_notes WHERE project_id=?", (project_id,))}
+                "SELECT kind,payload FROM office_notes WHERE project_id=? AND kind!='delivery_request'", (project_id,))}
+        if delivery:
+            notes["development"] = delivery
         results={t["task_key"]:repo.get_result(project_id,t["task_key"]) for t in state["tasks"] if t["status"]=="completed"}
         project=repo.get_project(project_id)
+        from backend.commerce.store import is_apparel
         from backend.shared.topics import game_request
+        notes["commerce"]=bool(state["development"].get("commerce")) or (state["status"]=="completed" and (
+            (delivery or {}).get("kind")=="apparel" or is_apparel(project["selected_idea"] or project["prompt"])))
         if project.get("selected_idea") and game_request(project["selected_idea"]):
             notes["game_example"]=games.scenario(games.defaults(project["selected_idea"]))
         return dict(state=state, notes=notes, project=project, results=results,

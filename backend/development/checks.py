@@ -52,6 +52,13 @@ def exercise(page, kind):
         assert page.evaluate("state==='running' && lives===rules.lives && score===0")
     elif kind == "apparel":
         products=page.evaluate("items")
+        filters=page.locator("[data-category]")
+        if filters.count()>2:
+            filters.nth(1).click()
+            shown=page.locator(".item:visible").count()
+            assert 0<shown<len(products)
+            filters.first.click()
+            assert page.locator(".item:visible").count()==len(products)
         for i,item in enumerate(products):
             page.click(f"#item{i}")
             assert page.is_disabled("#add")

@@ -221,7 +221,8 @@ func restore(item: Dictionary) -> void:
 func poll() -> void:
 	if syncing or busy or id.is_empty():
 		return
-	if (status in ["completed","awaiting_confirmation"] or (mode != 2 and status in ["failed","awaiting_finance_approval"])) and not restoring and not error and updated:
+	var building: bool = development.get("status","") in ["queued","running"]
+	if ((status == "completed" and not building) or status == "awaiting_confirmation" or (mode != 2 and status in ["failed","awaiting_finance_approval"])) and not restoring and not error and updated:
 		return
 	syncing = true
 	var token := generation
@@ -242,8 +243,7 @@ func sync_state(token: int) -> void:
 	assessment = state.get("assessment")
 	development = state.get("development",{})
 	if prior_dev != "completed" and development.get("status") == "completed" and not restoring:
-		transferred.emit("marketing","development")
-		transferred.emit("development","report")
+		transferred.emit("report","development")
 	status = state.status
 	if mode == 2:
 		server_kind = state.get("project_mode",server_kind)

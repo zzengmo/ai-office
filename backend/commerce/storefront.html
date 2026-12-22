@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>의류 쇼핑몰</title>
+  <link rel="stylesheet" href="/shop-assets/store.css">
+  <script type="module" src="/shop-assets/storefront.js"></script>
+</head>
+<body>
+  <a class="skip" href="#content">상품 영역으로 건너뛰기</a>
+  <header class="site-head">
+    <div class="shell top">
+      <a class="wordmark" id="brand" href="#home">컬렉션</a>
+      <div class="tools"><a id="account-link" href="#account">로그인</a><a id="cart-link" href="#cart">쇼핑백</a></div>
+    </div>
+    <div class="shell nav-line">
+      <nav id="categories" aria-label="상품 분류"></nav>
+      <form id="search-form" class="site-search">
+        <label class="visually-hidden" for="search-box">상품 검색</label>
+        <input id="search-box" type="search" placeholder="상품 검색" maxlength="70">
+        <button type="submit">검색</button>
+      </form>
+    </div>
+  </header>
+  <main class="shell" id="content" tabindex="-1" aria-busy="true"><p>매장을 불러오는 중…</p></main>
+  <footer class="shell footer"><b id="footer-brand"></b><span>AI OFFICE 쇼핑몰 · 주문 요청 방식</span></footer>
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

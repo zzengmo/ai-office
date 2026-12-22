@@ -11,7 +11,7 @@ PROJECTS = {
     "bakery": ("붕어빵 가게 게임", "주문 · 굽기 · 뒤집기 · 판매 점수"),
     "collection": ("무료 수집 게임", "무료 뽑기 · 도감 · 중복 기록"),
     "quiz": ("객관식 퀴즈 게임", "정답 판정 · 해설 · 최종 점수 · 다시 풀기"),
-    "apparel": ("의류 브랜드몰 + 사입 자료", "상품 관리 · 색상과 사이즈 · 재고 · 장바구니 · 주문서 저장"),
+    "apparel": ("의류 쇼핑몰 운영 + 사입 자료", "고객 상점 · 상품과 사진 등록 · 회원 · 옵션별 재고 · 주문 관리"),
     "cafe": ("카페 홈페이지", "메뉴 · 모의 주문 · 방문 예약"),
     "booking": ("예약 홈페이지", "서비스 · 날짜 선택 · 모의 예약"),
     "school": ("온라인 강의실", "강의 목록 · 학습 활동 · 진도 확인"),
@@ -62,7 +62,7 @@ def contract(topic, live=False, fallback=None,ai_code=False):
         if kind == "quiz" and not live:
             title = "산수 퀴즈 게임 · DEMO"
     elif kind == "apparel":
-        detail = ("LIVE에서 도매 자료를 검색합니다. " if live else "DEMO는 실제 공급처 검색을 생략합니다. ") + "사입 비교표와 문의 초안을 별도로 제공합니다. 발주·결제는 전송되지 않습니다."
+        detail = ("LIVE에서 도매 자료를 검색합니다. " if live else "DEMO는 예시 사입 자료를 사용합니다. ") + "고객 화면과 운영 화면이 같은 재고·회원·주문 데이터를 사용합니다. 주문 요청은 접수되며 결제 연결은 별도로 필요합니다."
     elif kind == "workspace":
         detail = ("LIVE에서 업무별 입력 필드와 계산 규칙을 설계합니다. " if live else "DEMO는 기본 기록 양식을 씁니다. ") + detail
     return dict(kind=kind, title=title, scope=scope, detail=detail,

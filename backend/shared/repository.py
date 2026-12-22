@@ -28,7 +28,7 @@ class ProjectRepository:
             rows = connection.execute(
                 """
                 SELECT p.project_id, prompt, selected_idea, selected_candidate_id,
-                       p.status, p.created_at, p.updated_at,
+                       p.status, p.created_at, p.updated_at, EXISTS(SELECT 1 FROM shops WHERE id=p.project_id) AS has_shop,
                        CASE WHEN p.status != 'completed' THEN NULL
                             WHEN json_extract(d.payload,'$.status')='unsupported' THEN '제작 범위 조정 필요'
                             WHEN json_extract(r.payload,'$.status')='published'

@@ -65,8 +65,26 @@ def repository():
     return repo if os.getenv("AI_OFFICE_GITHUB_TOKEN") else ""
 
 
+def connections(notes):
+    from backend.shorts.youtube import TOKEN
+
+    version = notes.get("development", {}).get("version")
+    release = notes.get("release", {})
+    current_video = notes.get("shorts", {}).get("current", {})
+    snapshot = notes.get("snapshot", {})
+    return [
+        dict(service="Figma", configured=bool(os.getenv("FIGMA_ACCESS_TOKEN", "").strip()),
+             verified=bool(notes.get("development", {}).get("design_reference"))),
+        dict(service="Netlify", configured=bool(os.getenv("NETLIFY_AUTH_TOKEN", "").strip()),
+             verified=bool(version and release.get("status")=="published" and release.get("version")==version)),
+        dict(service="GitHub", configured=bool(repository()),
+             verified=bool(version and snapshot.get("commit") and snapshot.get("request", {}).get("version")==version)),
+        dict(service="YouTube", configured=TOKEN.is_file(), verified=bool(current_video.get("video_id"))),
+    ]
+
+
 def install(app,database,status):
-    from backend.development.runtime import current,folder,LOCK,note
+    from backend.development.runtime import current,folder,project_lock,note
 
     @app.get("/projects/{project_id}/operations")
     def operations(project_id:str):
@@ -76,7 +94,7 @@ def install(app,database,status):
                 "SELECT kind,payload FROM office_notes WHERE project_id=? AND kind IN ('development','build','release','shorts','performance','worklog','snapshot')",
                 (project_id,))}
         return dict(teams=roles(state["tasks"],notes),log=notes.get("worklog",[]),
-                    repository=repository(),snapshot=notes.get("snapshot",{}))
+                    repository=repository(),snapshot=notes.get("snapshot",{}),connections=connections(notes))
 
     @app.post("/projects/{project_id}/development/github")
     def github(project_id:str,body:Snapshot,request:Request):
@@ -86,7 +104,7 @@ def install(app,database,status):
             raise HTTPException(403,"로컬 결과물 화면에서 승인하세요.")
         if not repository() or body.repository!=repository():
             raise HTTPException(409,"GitHub 저장소 설정이 변경됐습니다.")
-        with LOCK:
+        with project_lock(database,project_id):
             if status(project_id)["status"]!="completed":
                 raise HTTPException(409,"프로젝트가 끝난 후 실행하세요.")
             with database.connection() as db:

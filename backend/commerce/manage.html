@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>쇼핑몰 운영</title>
+  <link rel="stylesheet" href="/shop-assets/store.css">
+  <script type="module" src="/shop-assets/operator.js"></script>
+</head>
+<body class="operations">
+  <header class="op-head">
+    <div class="shell top"><a class="wordmark" href="#summary">상점 운영</a><a id="customer-link" class="button light" target="_blank" rel="noopener">고객 화면 ↗</a></div>
+  </header>
+  <div class="shell workspace">
+    <nav class="sidebar" aria-label="운영 기능">
+      <a href="#summary">운영 현황</a>
+      <a href="#products">상품 · 재고</a>
+      <a href="#members">회원</a>
+      <a href="#orders">주문</a>
+      <a href="#settings">상점 정보</a>
+    </nav>
+    <main id="content" class="op-content" tabindex="-1" aria-busy="true"><p>상점 데이터를 불러오는 중…</p></main>
+  </div>
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

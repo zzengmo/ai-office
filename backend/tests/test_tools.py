@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -15,7 +16,7 @@ from fastapi.testclient import TestClient
 from backend.app import create_app
 from backend.development import agent
 from backend.development.brief import contract
-from backend.development.runtime import folder, plan
+from backend.development.runtime import folder, plan, project_lock
 from backend.finance.games import defaults, breakdown, scenario
 from backend.finance.loop import Option, score, rank
 from backend.shared.demo import build_demo_handlers
@@ -92,7 +93,9 @@ class ToolOfficeTests(unittest.TestCase):
         with patch("backend.development.agent.create",side_effect=RuntimeError("dry run")) as code:
             self.approve()
             code.assert_called_once()
-        self.assertEqual(self.c.get(self.base+"/status").json()["status"],"failed")
+        state=self.c.get(self.base+"/status").json()
+        self.assertEqual(state["status"],"completed")
+        self.assertEqual(state["delivery_status"],"failed")
 
     def test_apparel_fallback_is_disclosed(self):
         self.setup_office()
@@ -165,6 +168,105 @@ class ToolOfficeTests(unittest.TestCase):
                 self.assertEqual(r.status_code,409)
                 self.assertEqual(self.c.get(dev).json()["version"],1)
             self.assertEqual(len(calls),3)
+
+    def test_figma_revision_returns_private_reference_and_mobile_preview(self):
+        from base64 import b64encode
+        from PIL import Image
+        from backend.development.figma import Frame
+        from backend.tests.test_figma import png
+
+        self.setup_office(True)
+        self.begin("의류 쇼핑몰")
+        with patch("backend.development.runtime.check"):
+            self.approve()
+        desktop = png(96, 64)
+        mobile = png(48, 80)
+        photo = io.BytesIO()
+        Image.new("RGB", (32, 32), "ivory").save(photo, "WEBP")
+        data = "data:image/webp;base64," + b64encode(photo.getvalue()).decode()
+        frames = [Frame("시안 PC", 1200, 800, [{"name": "상품"}], desktop, {"shirt123": data}),
+                  Frame("시안 모바일", 390, 800, [{"name": "상품"}], mobile)]
+        calls = []
+        def create(schema, **kwargs):
+            calls.append(kwargs["user_prompt"])
+            if schema is agent.Spec:
+                model = agent.Spec(title="린넨 상점", purpose="상품 수량 선택", requirements=["추가", "삭제"],
+                    checks=[dict(action="click", target=k, value="", observe="count", expect=v, purpose=k+" 확인")
+                            for k,v in (("plus","1"),("minus","0"))])
+            elif schema is agent.VisualReview:
+                self.assertEqual(len(kwargs["images"]),6)
+                self.assertIn("실행 모바일 스크롤 후", kwargs["user_prompt"])
+                model=agent.VisualReview(findings=[dict(viewport="both",affected_requirement="사진",
+                    observation="상품 사진과 제목 사이 간격이 작습니다.",correction="사진 아래 여백을 추가합니다.")])
+            else:
+                self.assertEqual(len(kwargs["images"]), 2)
+                model = agent.Code(
+                    html='<h1>린넨</h1><img data-asset="shirt123" alt="린넨 샘플"><button id="plus">추가</button>'
+                         '<button id="minus">삭제</button><output id="count">0</output>',
+                    css='body{margin:32px;color:#282e26;min-height:1150px} img{display:block;width:32px;margin-bottom:16px}',
+                    javascript='let n=0;plus.onclick=()=>count.textContent=++n;minus.onclick=()=>count.textContent=--n;',
+                    changes='시안 사진과 수량 변경 적용')
+            return model, (UsageRecord(model_id="gpt-6-luna", status="completed"),)
+        dev = self.base+"/development"
+        with patch("backend.development.runtime.figma.read", side_effect=frames) as reader, patch.object(ResearchAgent,"from_env") as factory:
+            factory.return_value._structured_call.side_effect=create
+            response=self.c.post(dev+"/code", headers={"X-Office-Action":"develop"}, json=dict(
+                version=1,request="피그마 디자인과 상품 사진을 반영해 주세요",background=True,visual_review=True,
+                figma_desktop="https://www.figma.com/design/Shop123?node-id=1-1",
+                figma_mobile="https://www.figma.com/design/Shop123?node-id=2-2"))
+            response.raise_for_status()
+            self.assertEqual(response.status_code,202)
+            self.assertEqual(reader.call_count,2)
+        result=self.c.get(dev).json()
+        self.assertEqual(len(calls),4)
+        self.assertIn("visual_findings",calls[-1])
+        self.assertEqual(result["design_reference"]["mobile"]["name"],"시안 모바일")
+        self.assertEqual(result["visual_review"]["status"],"revision_checked")
+        self.assertTrue(result["mobile_preview"])
+        self.assertEqual(self.c.get(dev+"/reference/desktop").content,desktop)
+        self.assertEqual(self.c.get(dev+"/reference/mobile").content,mobile)
+        self.c.get(dev+"/preview?mobile=true").raise_for_status()
+        zip_file=ZipFile(io.BytesIO(self.c.get(dev+"/source").content))
+        self.assertIn("assets.json",zip_file.namelist())
+        self.assertNotIn("reference-mobile.png",zip_file.namelist())
+        self.assertIn(data,zip_file.read("index.html").decode())
+
+    def test_failed_background_build_retries_the_same_request(self):
+        self.setup_office(True)
+        self.begin("반려동물 카페")
+        with patch("backend.development.runtime.check"):
+            self.approve()
+        dev=self.base+"/development"
+        headers={"X-Office-Action":"develop"}
+        link="https://www.figma.com/design/Store123?node-id=1-2"
+        with patch("backend.development.runtime.figma.read",side_effect=ValueError("Figma 권한 없음")) as read:
+            response=self.c.post(dev+"/code",headers=headers,json=dict(
+                version=1,request="카페 메뉴판 화면 수정",figma_desktop=link,background=True))
+            self.assertEqual(response.status_code,202)
+            self.assertEqual(self.c.get(dev).json()["version"],1)
+            self.assertEqual(self.c.get(self.base+"/status").json()["delivery_status"],"failed")
+            self.c.get(self.base+"/results/report").raise_for_status()
+            self.assertNotIn("delivery_request",self.c.get(self.base+"/evidence").json()["notes"])
+            self.assertEqual(self.c.post(dev+"/retry",headers=headers,json={"version":1}).status_code,202)
+            self.assertEqual([call.args for call in read.call_args_list],[(link,),(link,)])
+
+    def test_project_lock_limits_only_same_project(self):
+        self.setup_office()
+        database=self.app.state.runner.database
+        checked=[]
+        def other_thread():
+            for name in ("first","second"):
+                lock=project_lock(database,name)
+                acquired=lock.acquire(blocking=False)
+                checked.append(acquired)
+                if acquired:
+                    lock.release()
+        with project_lock(database,"first"):
+            thread=threading.Thread(target=other_thread)
+            thread.start()
+            thread.join(timeout=2)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(checked,[False,True])
 
     def test_publish_snapshot_is_opt_in_and_digest_bound(self):
         self.setup_office()

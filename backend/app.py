@@ -6,7 +6,6 @@ from contextlib import asynccontextmanager
 from filelock import FileLock
 import json
 import os
-from threading import Lock
 from backend.desk import Terms, install
 from datetime import datetime
 from typing import Literal
@@ -101,7 +100,6 @@ def create_app(
         if isinstance(getattr(runner.handlers["research"], "__self__", None),ResearchAgent):
             runner.designer = design
     repository = ProjectRepository(database)
-    review_lock = Lock()
     account_models: set[str] | None = None
 
     def available_models() -> set[str]:
@@ -183,9 +181,12 @@ def create_app(
         if live_mode and "gpt-6-luna" not in available_models() and any(role not in (request.models or {}) for role in ("research", "strategy", "finance", "marketing")):
             raise HTTPException(status_code=422, detail="Luna 기본 모델이 계정에서 사용할 수 없습니다. 모델을 명시적으로 선택하세요.")
         created = runner.create_project(request.prompt, request.models)
+        from backend.commerce.store import ensure as ensure_shop, is_apparel
         with database.transaction() as db:
             db.execute("INSERT INTO office_notes VALUES (?, 'mode', ?)",
                        (created["project_id"], '"LIVE"' if live_mode else '"DEMO"'))
+            if is_apparel(request.prompt):
+                ensure_shop(db,created["project_id"],draft=True)
         background_tasks.add_task(runner.run_project, created["project_id"])
         return created
 
@@ -273,6 +274,8 @@ def create_app(
         request: FinanceActualRequest,
     ) -> dict[str, object]:
         mode_guard(project_id)
+        from backend.development.runtime import project_lock
+        review_lock = project_lock(database, project_id)
         if not review_lock.acquire(blocking=False):
             raise HTTPException(status_code=409, detail="다른 월 실적 재검토가 진행 중입니다.")
         try:
@@ -333,10 +336,13 @@ def create_app(
                 WHERE office_notes.project_id=? AND tasks.status='running'""",(project_id,)).fetchone()
             score = db.execute("SELECT json_extract(payload,'$.details.total') FROM office_notes WHERE project_id=? AND kind='strategy'",(project_id,)).fetchone()
             dev = db.execute("SELECT payload FROM office_notes WHERE project_id=? AND kind='build'",(project_id,)).fetchone()
+            has_shop = db.execute("SELECT 1 FROM shops WHERE id=?",(project_id,)).fetchone() is not None
         build=json.loads(dev[0]) if dev else {}
+        if has_shop:
+            build["commerce"]=True
         delivery=build.get("status","waiting")
-        if project["status"]=="completed" and not build.get("version"):
-            delivery="report_only" if delivery=="unsupported" else "review_required"
+        if project["status"]=="completed" and delivery=="unsupported":
+            delivery="report_only"
         elif delivery=="completed":
             delivery="verified"
         display_status = project["status"]
@@ -424,5 +430,7 @@ def create_app(
     mode_guard = install(app, database, repository, runner, project_status, live_mode)
     from backend.shorts import install as install_shorts
     install_shorts(app, database, repository, mode_guard, live_mode)
+    from backend.commerce.api import install as install_commerce
+    install_commerce(app,database)
     return app
 
