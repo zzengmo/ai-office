@@ -19,13 +19,13 @@ const $=s=>document.getElementById(s), esc=v=>String(v??'').replace(/[&<>"']/g,c
 const readonly=false
 const base=location.pathname.replace(/\/desk$/,''), names={discover:'기획',research:'시장조사',strategy:'전략',finance:'재무설계',marketing:'마케팅',report:'사업계획서'}, states={completed:'완료',running:'진행 중',queued:'대기',failed:'실패',skipped:'중단'}
 const purposes=['고객 문제와 사업 후보 비교','수요·경쟁사·가격 근거 확인','차별점과 사업성 검토','적자 조건 확인 후 승인','예산 내 유입 경로 설계','실행 계획과 위험 검토']
-let data,N,R,P,F,S,D,tab,sources,uses,choice='final',seq=0,posting=false,timer,buildTimer,original,ready=false
+let data,N,R,P,F,S,D,tab,sources,uses,choice='final',seq=0,posting=false,timer,buildTimer,agendaTimer,original,ready=false
 const num=n=>n==null?'미확인':n.toLocaleString('ko-KR'),won=n=>n==null?'미확인':num(n)+'원',pct=(v,max)=>Math.min(100,Math.abs(v)*100/Math.max(1,max))
 const bar=(n,m)=>'<div class="bar"><i style="width:'+pct(n,m)+'%;background:'+(n<0?'#be5946':'#158c79')+'"></i></div>'
 const row=x=>'<div class="row">'+x+'</div>',panel=x=>'<section>'+x+'</section>',title=(n,t)=>tab==='report'?'<h2><span class="num">'+n+'</span>'+t+'</h2>':t===names[tab]?'':'<h2>'+t+'</h2>',note=x=>'<div class="note">'+x+'</div>',warn=x=>'<div class="warn">'+x+'</div>',small=x=>'<small>'+x+'</small>',link=(k,t)=>'<a class="btn" href="#'+k+'">'+t+' →</a>',stat=(k,v,b=false)=>'<div>'+small(k)+'<span class="stat '+(b?'bad':'')+'">'+v+'</span></div>',grid=x=>'<div class="grid">'+x+'</div>'
 function table(cols,rows,cls=''){return rows.length?'<div class="scroll"><table class="'+cls+'"><thead><tr>'+cols.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':small('확인된 항목 없음')}
 async function api(path,body){
- const actions={'development/release':'release','development/code':'develop','development/retry':'develop','development/github':'github'}
+ const actions={'development/release':'release','development/code':'develop','development/retry':'develop','development/github':'github',agenda:'agenda'}
  const res=await fetch(base+'/'+path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Office-Action':actions[path]||'shorts'},body:JSON.stringify(body)}:{cache:'no-store'})
  if(!res.ok){let d=await res.json().catch(()=>({}));throw Error(typeof d.detail==='string'?d.detail:'요청을 처리할 수 없습니다. 입력값과 승인 상태를 확인하세요.')}
  return res.json()
@@ -294,13 +294,13 @@ async function showShorts(){
 }
 
 function render(){
- ++seq;clearTimeout(timer);clearTimeout(buildTimer);ready=false
+ ++seq;clearTimeout(timer);clearTimeout(buildTimer);clearTimeout(agendaTimer);ready=false
  let pages={home:'진행 상황',...names,development:N.development?.status==='unsupported'?'개발 · 제작 범위':'결과물 · 검수 · 공개',shorts:'쇼츠 스튜디오',tasks:'실행 목록',sources:'자료실'}
  tab=location.hash.slice(1);if(!Object.hasOwn(pages,tab))tab='home'
  $('nav').innerHTML='<strong class="logo">AI <span style="color:#8ee7ce">OFFICE</span></strong><a href="../../">프로젝트 · 비교</a>'+Object.entries(pages).map(([k,t],i)=>(i===1?small('업무 단계'):i===7?small('실행과 검증'):'')+'<a href="#'+k+'" class="'+(k===tab?'active':'')+'">'+(i>0&&i<7?'0'+i+'　':'')+t+'</a>').join('')
  $('head').innerHTML='<b>'+(readonly?'저장본 · ':'')+mode()+'</b><span>자료 '+Object.keys(sources).length+'건　·　'+S.progress+'%　<button id="refresh">새로고침</button> '+(tab==='report'&&S.status==='completed'?'<button class="primary" id="print">인쇄 / PDF 저장</button>':'')+'</span>'
  let body='',task=S.tasks.find(t=>t.task_key===tab),heading=tab==='home'?P.selected_idea||P.prompt:tab==='report'&&D.report?D.report.title:pages[tab]
- if(tab==='home')body=overview()+(S.status==='awaiting_confirmation'?panel('<a class="btn" href="../../?choose='+encodeURIComponent(P.project_id)+'">후보 선택 · 예산 입력 →</a>'):'')+usageSummary()
+ if(tab==='home')body=(!readonly?'<div id="today"><p>오늘 업무 확인 중…</p></div>':'')+overview()+(S.status==='awaiting_confirmation'?panel('<a class="btn" href="../../?choose='+encodeURIComponent(P.project_id)+'">후보 선택 · 예산 입력 →</a>'):'')+usageSummary()
  else if(tab==='shorts')body=S.status==='completed'?'<div id="shorts">대본 준비 중…</div>':panel('사업계획서가 완성되면 쇼츠를 제작할 수 있습니다.')
  else if(tab==='development')body=commercePanel()+buildProgress()+prototypeSection()+gameEditor()+developerTools()+deliveryPanel()
  else if(tab==='sources')body=library(true)
@@ -314,6 +314,7 @@ function render(){
  $('view').innerHTML='<h1>'+esc(heading)+'</h1>'+(S.status==='failed'?warn('실패한 업무부터 다시 시작할 수 있습니다. LIVE에서는 사용료가 발생할 수 있습니다. <button id="retry">재시도</button>'):'')+body
  if(readonly)document.querySelectorAll('input').forEach(el=>el.disabled=true)
  if(!readonly&&tab==='home'){
+  showAgenda($('today'),true)
   $('view').insertAdjacentHTML('beforeend','<div id="teams"></div>')
   showOperations($('teams'))
  }
@@ -327,6 +328,41 @@ function render(){
  setupQuotes()
  if($('approve'))ready=true
  if(['home','development'].includes(tab)&&!readonly&&['queued','running'].includes(S.development?.status))watchBuild()
+}
+async function showAgenda(mount,check=false){
+ if(!mount?.isConnected)return
+ try{
+  const a=await api('agenda',check?{}:undefined)
+  if(!mount.isConnected)return
+  const c=a.counts
+  const buttons={
+   orders:'<a class="btn" href="'+base+'/shop/manage#orders" target="_blank" rel="noopener">주문 관리 ↗</a>',
+   stock:'<a class="btn" href="'+base+'/shop/manage#products" target="_blank" rel="noopener">상품 · 재고 ↗</a>',
+   discover:'<a class="btn" href="../../?choose='+encodeURIComponent(P.project_id)+'">후보 확정 ↗</a>',
+   finance:link('finance','재무안 검토')
+  }
+  const list=a.tasks.map(t=>row('<div class="line"><div><b>'+esc(t.title)+'</b><br>'+small(esc(t.detail))+'</div>'+
+   (buttons[t.target]||'<button data-agenda-resume="'+esc(t.target)+'" class="primary">이어서 실행</button>')+'</div>')).join('')
+  mount.innerHTML=panel('<div class="line"><h3>오늘 할 일</h3><span>'+esc(a.day)+' · 한국 시간</span></div>'+
+   (a.checked_at?small('최근 일일 점검 '+esc(a.checked_at.slice(0,16).replace('T',' '))):'')+
+   (a.storefront?grid(stat('새 주문',num(c.awaiting_confirmation)+'건')+stat('발송 대기',num(c.awaiting_shipment)+'건')+
+   stat('재고 부족',num(c.low_stock)+'개 옵션')+stat('품절',num(c.sold_out)+'개 옵션')):'')+
+   (a.active.length?note('진행 중 · '+esc(a.active.join(' / '))):'')+
+   (list||note('지금 확인할 업무가 없습니다.'))+
+   (a.stock.length?'<details><summary>재고 확인 목록</summary>'+table(['상품','색상','사이즈','재고'],a.stock.map(x=>
+   [esc(x.name),esc(x.color),esc(x.size),num(x.stock)+'개']))+'</details>':''))
+  mount.querySelectorAll('[data-agenda-resume]').forEach(el=>el.onclick=async()=>{
+   const t=a.tasks.find(t=>t.target===el.dataset.agendaResume)
+   if(t.access&&!confirm(t.access+' 이어서 실행할까요?'))return
+   el.disabled=true
+   try{
+    if(t.target==='retry_build')await api('development/retry',{version:a.version})
+    else await api('retry',{})
+    await load()
+   }catch(error){fail(error);el.disabled=false}
+  })
+ }catch(error){mount.textContent=error.message}
+ if(mount.isConnected)agendaTimer=setTimeout(()=>showAgenda(mount),15000)
 }
 function buildProgress(){
  if(readonly||S.status!=='completed')return ''

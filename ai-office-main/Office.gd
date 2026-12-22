@@ -26,6 +26,7 @@ var latest: Label
 var report: Button
 var dashboard: Button
 var web: Button
+var today_button: Button
 var toolbar: VBoxContainer
 var zoom_label: Label
 var follow_button: Button
@@ -54,6 +55,7 @@ var budget: LineEdit
 var model_rows := {}
 var active_candidate := 0
 var last_detail := ""
+var last_agenda_state := ""
 var shown_choices := false
 var restoring_layout := false
 
@@ -76,6 +78,7 @@ func _ready() -> void:
 	api.problem.connect(toast)
 	api.transferred.connect(world.enqueue)
 	api.reset.connect(reset_map)
+	api.reopened.connect(open_today)
 	resized.connect(layout)
 	layout()
 	refresh()
@@ -175,6 +178,7 @@ func build_bars() -> void:
 	UI.icon(UI.button(bottom,"업무 기록",open_logs),"logs")
 	var desk := UI.button(bottom,"진행 · 근거",open_desk.bind("home"))
 	desk.tooltip_text = "현재 업무와 자료, 전달 내역 확인"
+	today_button = UI.button(bottom,"오늘 할 일",open_today)
 	latest = UI.label(bottom,"",15,UI.MUTED,true)
 	dashboard = UI.button(bottom,"분석 보드",open_dashboard)
 	web = UI.button(bottom,"웹 데모",open_staff.bind(5),true)
@@ -340,7 +344,7 @@ func select_mode(live: bool, text: String) -> void:
 	var target: String = api.desktop_root + ("/live" if live else "")
 	close_sheet()
 	if api.base_url != target or api.models.is_empty():
-		await api.select_server(target)
+		await api.select_server(target,text.is_empty())
 	if api.base_url != target or api.error or api.models.is_empty():
 		return
 	selected_mode = true
@@ -393,8 +397,6 @@ func run_clicked() -> void:
 func task_for(i: int) -> Dictionary:
 	if i == 5:
 		return api.development
-	if i == 4 and api.development.get("status")=="running":
-		return {"status":"queued","message":"개발 결과 대기"}
 	if i == 0 and not api.tasks.has("research"):
 		return api.tasks.get("discover",{})
 	return api.tasks.get(world.ROLES[i],{})
@@ -422,11 +424,19 @@ func refresh() -> void:
 	report.disabled = not api.results.has("report")
 	web.visible = api.mode == 2 and (api.status == "completed" or api.development.get("commerce",false))
 	web.text = "쇼핑몰 운영" if api.development.get("commerce",false) else ("제작 범위" if api.development.get("status") == "unsupported" else "결과물")
+	today_button.visible = api.mode == 2 and not api.id.is_empty()
+	var items: Array = api.agenda.get("tasks",[])
+	today_button.text = "오늘 할 일 · %d" % items.size() if items.size() else "오늘 할 일"
 	latest.text = "직원을 클릭해 말을 걸거나 담당 업무를 확인해 보세요."
 	if api.logs:
 		latest.text = api.logs.back().message
 	if api.current_query:
 		latest.text = "Tavily 검색 중 · "+api.current_query
+	elif api.agenda.get("checked_at"):
+		var counts: Dictionary = api.agenda.get("counts",{})
+		latest.text = "운영 점검 · 주문 %d건 · 재고 경고 %d개 옵션" % [
+			int(counts.get("awaiting_confirmation",0))+int(counts.get("awaiting_shipment",0)),
+			int(counts.get("low_stock",0))+int(counts.get("sold_out",0))]
 	if api.results.has("report"):
 		report.add_theme_color_override("font_color",Color(UI.MINT))
 	else:
@@ -462,6 +472,8 @@ func refresh() -> void:
 		close_sheet()
 	if api.status == "completed":
 		summary = "결과물을 실행하고 검수·공개 화면을 확인하세요." if api.development.get("status") == "completed" else "사업계획서를 확인하세요."
+		if api.agenda.get("storefront",false):
+			summary = "오늘 할 일에서 주문과 재고를 확인하세요."
 		if api.development.get("status") == "unsupported":
 			stage.text = "보고서만 완료"
 			summary = "보고서 완성 · 결과물 제작 범위를 확인하세요."
@@ -473,6 +485,9 @@ func refresh() -> void:
 	run_text.text = "%s   %d%%   ·   %s" % [api.server_kind+"  ·  "+summary,api.progress,api.updated]
 	if api.status == "awaiting_confirmation" and not shown_choices and api.results.has("discover") and not page and not api.syncing:
 		open_choices()
+	if page == "today" and last_agenda_state != str(api.agenda):
+		UI.empty(content)
+		fill_today()
 	if page in ["staff","logs"] and not (page=="staff" and staff_life):
 		var signature := str([api.development,api.tasks,api.logs.size(),api.usage,api.results.keys()])
 		if last_detail != signature:
@@ -947,6 +962,72 @@ func retry_task() -> void:
 	if token == api.generation and page == "retry" and not api.error:
 		close_sheet()
 
+func open_today() -> void:
+	if api.id.is_empty() or api.mode != 2:
+		return
+	var token: int = api.generation
+	if api.agenda.is_empty():
+		await api.fetch_agenda(true)
+		if token != api.generation:
+			return
+	open_sheet("today","오늘 할 일")
+	fill_today()
+
+func fill_today() -> void:
+	var data: Dictionary = api.agenda
+	last_agenda_state = str(data)
+	UI.paragraph(content,str(data.get("shop_name")) if data.get("shop_name") else api.title,UI.MINT,19)
+	if data.get("checked_at"):
+		UI.paragraph(content,"오늘 운영 점검 기록 · "+str(data.checked_at).replace("T"," ").left(16),UI.MUTED,14)
+	for active in data.get("active",[]):
+		UI.paragraph(content,"진행 중 · "+str(active),UI.MINT,15)
+	var items: Array = data.get("tasks",[])
+	if items.is_empty():
+		UI.paragraph(content,"지금 처리할 운영 업무가 없어요. 새 주문이나 재고 경고가 들어오면 표시합니다.",UI.MUTED,16)
+	for item in items:
+		UI.paragraph(content,str(item.title),UI.INK,17)
+		UI.paragraph(content,str(item.detail),UI.MUTED,15)
+		match item.target:
+			"orders":
+				UI.button(content,"주문 관리 ↗",prototype_link.bind("shop/manage#orders"))
+			"stock":
+				UI.button(content,"상품 · 재고 ↗",prototype_link.bind("shop/manage#products"))
+			"retry_workflow":
+				UI.button(content,"중단된 업무 이어가기",open_retry,true)
+			"retry_build":
+				if item.access:
+					UI.paragraph(content,str(item.access),UI.MUTED,14)
+				UI.button(content,"저장된 제작 이어가기",retry_delivery,true)
+			"discover":
+				UI.button(content,"아이디어 확정",open_choices,true)
+			"finance":
+				UI.button(content,"재무안 검토",open_finance_review,true)
+	if data.get("storefront"):
+		UI.button(content,"전체 쇼핑몰 운영 ↗",prototype_link.bind("shop/manage"))
+	UI.button(content,"브라우저에서 오늘 할 일 ↗",open_desk.bind("home"))
+	UI.button(content,"다시 점검",refresh_today)
+
+func refresh_today() -> void:
+	var token: int = api.generation
+	await api.fetch_agenda(true)
+	if token == api.generation and page == "today":
+		open_today()
+
+func retry_delivery() -> void:
+	if api.busy or api.id.is_empty():
+		return
+	var token: int = api.generation
+	var response: Dictionary = await api.request("development/retry",{"version":int(api.agenda.get("version",0))})
+	if token != api.generation:
+		return
+	if response.has("fault"):
+		toast(str(response.fault))
+		return
+	toast("저장된 웹 제작을 이어갑니다.")
+	api.updated = ""
+	await api.poll()
+	await refresh_today()
+
 func open_logs() -> void:
 	open_sheet("logs","업무 기록")
 	last_detail = ""
@@ -1101,7 +1182,7 @@ func open_report() -> void:
 		for section in result.data.sections:
 			UI.paragraph(content,Results.brief(section.body,80),UI.MUTED,15)
 func prototype_link(route: String) -> void:
-	var shop_ready: bool = route in ["shop","shop/manage"] and api.development.get("commerce",false)
+	var shop_ready: bool = route.get_slice("#",0) in ["shop","shop/manage"] and (api.development.get("commerce",false) or api.agenda.get("storefront",false))
 	if (api.status!="completed" and not shop_ready) or api.mode!=2 or not (api.base_url.begins_with("https://") or api.base_url.begins_with("http://")):
 		toast("서버 연결과 프로젝트 완료 상태를 확인하세요.")
 		return

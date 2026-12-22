@@ -6,6 +6,7 @@ import shutil
 import threading
 from weakref import WeakValueDictionary
 from datetime import datetime, timezone
+from uuid import uuid4
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from fastapi import BackgroundTasks, HTTPException, Request
@@ -291,6 +292,39 @@ def build_state(db, pid):
     return json.loads(row[0]) if row else {}
 
 
+def saved_request(db,pid):
+    row = db.execute("SELECT payload FROM office_notes WHERE project_id=? AND kind='delivery_request'",(pid,)).fetchone()
+    return json.loads(row[0]) if row else {}
+
+
+def recover_deliveries(database,mode=None):
+    """Start saved requests that had no model call in progress, or local builds."""
+    scheduled = []
+    with database.transaction() as db:
+        rows = db.execute("""SELECT p.project_id,p.status AS project_status, b.payload,
+                             json_extract(m.payload,'$') AS mode,
+                             EXISTS(SELECT 1 FROM office_notes r WHERE r.project_id=p.project_id AND r.kind='build_recovery') AS replayed
+                             FROM office_notes b JOIN projects p USING(project_id)
+                             LEFT JOIN office_notes m ON m.project_id=p.project_id AND m.kind='mode'
+                             WHERE b.kind='build' AND json_extract(b.payload,'$.status') IN ('queued','running')""").fetchall()
+        for row in rows:
+            pid, state = row["project_id"], json.loads(row["payload"])
+            if mode and row["mode"] and row["mode"]!=mode:
+                continue
+            eligible = row["project_status"]=="completed" and row["mode"] in ("LIVE","DEMO")
+            if eligible and (state["status"]=="queued" or row["mode"]=="DEMO" and not row["replayed"]):
+                if state["status"]=="running":
+                    note(db,pid,"build_recovery",{"attempt":1})
+                note(db,pid,"build",dict(step=0,status="queued",label="저장된 제작 작업 이어서 실행",
+                                        version=current(db,pid).get("version")))
+                scheduled.append((pid,saved_request(db,pid)))
+            else:
+                state.update(status="failed",label="제작 중단",
+                             error="서버가 종료됐습니다. 마지막 제작 요청과 저장된 결과부터 이어갈 수 있습니다.")
+                note(db,pid,"build",state)
+    return scheduled
+
+
 def queue_delivery(database, pid, version, options=None):
     lock = project_lock(database, pid)
     if not lock.acquire(blocking=False):
@@ -306,6 +340,7 @@ def queue_delivery(database, pid, version, options=None):
             if build_state(db, pid).get("status") in ("queued", "running"):
                 raise HTTPException(409, "이미 이 프로젝트의 제작을 요청했습니다.")
             if options is not None:
+                options.setdefault("checkpoint_id",uuid4().hex)
                 note(db,pid,"delivery_request",options)
             note(db, pid, "build", dict(step=0,status="queued",label="제작 대기",version=version or None))
     finally:
@@ -328,7 +363,7 @@ def run_delivery(database, pid, **options):
 
 
 def generate(database,pid,request="",version=None,manual=False,catalog=None,designer=None,link=None,profile=None,
-             force_code=False,design_links=None,background=False,visual_review=False):
+             force_code=False,design_links=None,background=False,visual_review=False,checkpoint_id=None):
     with project_lock(database,pid):
         with database.connection() as db:
             status=db.execute("SELECT status FROM projects WHERE project_id=?",(pid,)).fetchone()
@@ -348,7 +383,7 @@ def generate(database,pid,request="",version=None,manual=False,catalog=None,desi
                     # A report rerun keeps the independently reviewed website version.
                     with database.transaction() as write:
                         note(write,pid,"build",dict(step=10,label="기존 검수본 사용",status="completed",version=old["version"]))
-                        write.execute("DELETE FROM office_notes WHERE project_id=? AND kind='delivery_request'",(pid,))
+                        write.execute("DELETE FROM office_notes WHERE project_id=? AND kind IN ('delivery_request','build_recovery')",(pid,))
                 return old
             brief=db.execute("SELECT json_extract(payload,'$.kind') FROM office_notes WHERE project_id=? AND kind='brief'",(pid,)).fetchone()
             ai_requested=brief and brief[0]=="custom"
@@ -382,7 +417,7 @@ def generate(database,pid,request="",version=None,manual=False,catalog=None,desi
             with database.transaction() as db:
                 note(db,pid,"development",result)
                 note(db,pid,"build",dict(step=0, status="unsupported", label="게임 규칙 지원 범위 확인"))
-                db.execute("DELETE FROM office_notes WHERE project_id=? AND kind='delivery_request'",(pid,))
+                db.execute("DELETE FROM office_notes WHERE project_id=? AND kind IN ('delivery_request','build_recovery')",(pid,))
             return result
         path=folder(database,pid,v)
         while path.exists():
@@ -398,6 +433,7 @@ def generate(database,pid,request="",version=None,manual=False,catalog=None,desi
                 entries.append(dict(version=v,role=role,event=event,detail=clean(str(detail))[:440],
                                     at=datetime.now(timezone.utc).isoformat(timespec="seconds")))
                 note(db,pid,"worklog",entries[-100:])
+        checkpoint = None
         progress(1)
         remember("총괄","제작 시작",request or model["name"])
         try:
@@ -425,8 +461,9 @@ def generate(database,pid,request="",version=None,manual=False,catalog=None,desi
                     if references:
                         remember("디자인", "Figma 시안 불러오기", " · ".join(
                             f"{role} {frame.width}×{frame.height}" for role, frame in references.items()))
+                    checkpoint = path.parent/f"checkpoint-{checkpoint_id}.json" if checkpoint_id else None
                     repairs,checks=agent.create(database,pid,path,model,raw,previous,request,progress,remember,
-                                                references=references,visual_review=visual_review)
+                                                references=references,visual_review=visual_review,checkpoint=checkpoint)
                     if references:
                         model["design_reference"] = {role: {"name": frame.name, "width": frame.width,
                                                             "height": frame.height}
@@ -490,7 +527,12 @@ def generate(database,pid,request="",version=None,manual=False,catalog=None,desi
                     store.ensure(db,pid,result)
                 note(db,pid,"build",dict(step=10,label="검수 통과 · 공개 대기",status="completed",version=v))
                 db.execute("INSERT INTO prototype_versions VALUES (?,?,?)",(pid,v,json.dumps(result,ensure_ascii=False)))
-                db.execute("DELETE FROM office_notes WHERE project_id=? AND kind='delivery_request'",(pid,))
+                db.execute("DELETE FROM office_notes WHERE project_id=? AND kind IN ('delivery_request','build_recovery')",(pid,))
+            if checkpoint:
+                try:
+                    checkpoint.unlink(missing_ok=True)
+                except OSError:
+                    pass
             remember("총괄","검수본 저장"," · ".join(checks))
             return result
         except Exception as error:
@@ -574,10 +616,12 @@ def install(app,database):
                 request.headers.get("sec-fetch-site","same-origin")!="same-origin"):
             raise HTTPException(403,"프로젝트 결과물 화면에서 요청하세요.")
         with database.connection() as db:
-            row=db.execute("SELECT payload FROM office_notes WHERE project_id=? AND kind='delivery_request'",
-                           (project_id,)).fetchone()
-            last=json.loads(row[0]) if row and build_state(db,project_id).get("status")=="failed" else {}
-        options=last if last.get("force_code") and last.get("version")==body.version else dict(version=body.version)
+            mode=db.execute("SELECT json_extract(payload,'$') FROM office_notes WHERE project_id=? AND kind='mode'",
+                            (project_id,)).fetchone()
+            if mode and mode[0]!=app.state.mode.upper():
+                raise HTTPException(409,"프로젝트를 만든 실행 모드로 연결하세요.")
+            last=saved_request(db,project_id) if build_state(db,project_id).get("status")=="failed" else {}
+        options=last if last.get("version")==body.version else dict(version=body.version)
         if options.get("force_code") and app.state.mode!="live":
             raise HTTPException(409,"LIVE 서버에서 마지막 AI 제작을 다시 요청하세요.")
         queue_delivery(database,project_id,body.version,options)

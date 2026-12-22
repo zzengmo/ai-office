@@ -164,6 +164,11 @@ def token_cookie(request):
     return cookie_digest(value) if re.fullmatch(r"[A-Za-z0-9_-]{43}",value) else ""
 
 
+def session_path(request,shop_id):
+    prefix=request.scope.get("root_path","").rstrip("/")
+    return f"{prefix}/projects/{shop_id}/shop"
+
+
 def member(db,shop_id,request,optional=False):
     found=db.execute("""SELECT m.id,m.email,m.name,m.state FROM shop_sessions s
                         JOIN shop_members m ON m.id=s.member_id
@@ -182,7 +187,7 @@ def new_session(db,request,response,shop_id,mid):
     db.execute("DELETE FROM shop_sessions WHERE expires<=? OR token_hash=?", (clock,token_cookie(request)))
     db.execute("INSERT INTO shop_sessions VALUES(?,?,?)",(cookie_digest(token),mid,clock+SESSION_TTL))
     response.set_cookie(SESSION,token,max_age=SESSION_TTL,httponly=True,secure=request.url.scheme=="https",
-                        samesite="strict",path=f"/projects/{shop_id}/shop")
+                        samesite="strict",path=session_path(request,shop_id))
     response.headers["Cache-Control"]="no-store"
 
 
@@ -345,7 +350,8 @@ def install(app,database):
         with database.transaction() as db:
             db.execute("DELETE FROM shop_sessions WHERE token_hash=? AND member_id IN (SELECT id FROM shop_members WHERE shop_id=?)",
                        (token_cookie(request),shop_id))
-        response.delete_cookie(SESSION,path=f"/projects/{shop_id}/shop")
+        response.delete_cookie(SESSION,path=session_path(request,shop_id),secure=request.url.scheme=="https",
+                               httponly=True,samesite="strict")
         response.headers["Cache-Control"]="no-store"
         return {"ok":True}
 

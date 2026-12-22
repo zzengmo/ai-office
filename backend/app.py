@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from filelock import FileLock
 import json
 import os
+from threading import Event
 from backend.desk import Terms, install
 from datetime import datetime
 from typing import Literal
@@ -126,15 +128,32 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application):
-        # One workflow owner per DB. Never replay billable calls on startup.
+        from backend.agenda import monitor
+        from backend.development.runtime import recover_deliveries, run_delivery
+
+        # In-flight LIVE calls need a new confirmation. Queued requests are already approved.
         with FileLock(str(database.path) + ".lock", timeout=0, thread_local=False):
-            runner.recover_interrupted()
-            child = getattr(application.state, "live_app", None)
-            if child is None:
-                yield
-            else:
-                async with child.router.lifespan_context(child):
+            mode = "LIVE" if live_mode else "DEMO"
+            workflows = runner.recover_interrupted(mode)
+            deliveries = recover_deliveries(database,mode)
+            stop = asyncio.Event()
+            stop_workflow = Event()
+            jobs = [asyncio.create_task(monitor(database,stop))]
+            jobs.extend(asyncio.create_task(asyncio.to_thread(runner.run_project,pid,stop_workflow))
+                        for pid in workflows)
+            jobs.extend(asyncio.create_task(asyncio.to_thread(run_delivery,database,pid,
+                        background=True,designer=runner.designer,**options)) for pid,options in deliveries)
+            try:
+                child = getattr(application.state, "live_app", None)
+                if child is None:
                     yield
+                else:
+                    async with child.router.lifespan_context(child):
+                        yield
+            finally:
+                stop_workflow.set()
+                stop.set()
+                await asyncio.gather(*jobs,return_exceptions=True)
 
     app = FastAPI(
         lifespan=lifespan,
@@ -356,6 +375,7 @@ def create_app(
                 awaiting_action = "candidate_confirmation"
         return {
             "project_id": project_id,
+            "title": project["selected_idea"] or project["prompt"],
             "status": display_status,
             "assessment": score[0] if score else None,
             "development": build,
@@ -432,5 +452,7 @@ def create_app(
     install_shorts(app, database, repository, mode_guard, live_mode)
     from backend.commerce.api import install as install_commerce
     install_commerce(app,database)
+    from backend.agenda import install as install_agenda
+    install_agenda(app,database,project_status)
     return app
 

@@ -4,9 +4,11 @@ signal changed
 signal problem(message: String)
 signal transferred(source: String, target: String)
 signal reset
+signal reopened
 
 const Demo = preload("res://Connection/Demo.gd")
 const SETTINGS := "user://office.cfg"
+const LOCAL_ROOT := "http://127.0.0.1:8000"
 var demo := Demo.new()
 var base_url := "http://127.0.0.1:8000"
 var mode := 2
@@ -15,6 +17,9 @@ var desktop_live := false
 var desktop_root := ""
 var current_query := ""
 var development := {}
+var agenda := {}
+var checking_agenda := false
+var agenda_checked := false
 var assessment: Variant = null
 var available := []
 var models := {}
@@ -42,14 +47,84 @@ func _ready() -> void:
 		mode = settings.get_value("connection","mode",0)
 	if "--office-local" in OS.get_cmdline_user_args():
 		mode = 2
-		base_url = "http://127.0.0.1:8000"
+		base_url = LOCAL_ROOT
 	var timer := Timer.new()
 	add_child(timer)
 	timer.timeout.connect(poll)
 	timer.start(1.3)
-	load_models.call_deferred()
+	var office_timer := Timer.new()
+	add_child(office_timer)
+	office_timer.timeout.connect(func(): fetch_agenda())
+	office_timer.start(15.0)
+	bootstrap.call_deferred()
 
-func select_server(url: String) -> void:
+func settings_file() -> ConfigFile:
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS)
+	return settings
+
+func remember_project() -> void:
+	if mode != 2 or id.is_empty():
+		return
+	var settings := settings_file()
+	settings.set_value("recent",base_url.sha256_text(),id)
+	if base_url == LOCAL_ROOT or base_url == LOCAL_ROOT + "/live":
+		settings.set_value("recent","desktop_url",base_url)
+	settings.save(SETTINGS)
+
+func newest(items: Array) -> Dictionary:
+	var item := {}
+	for entry in items:
+		if item.is_empty() or str(entry.get("updated_at",entry.get("created_at",""))) > str(item.get("updated_at",item.get("created_at",""))):
+			item = entry
+	return item
+
+func bootstrap() -> void:
+	if mode != 2:
+		await load_models()
+		return
+	var token := generation
+	if "--office-local" in OS.get_cmdline_user_args():
+		var own := await request("models",{},0,LOCAL_ROOT)
+		if token != generation:
+			return
+		if own.get("live_path") == "/live":
+			desktop_root = LOCAL_ROOT
+			desktop_live = true
+			var preferred: String = settings_file().get_value("recent","desktop_url","")
+			if preferred in [LOCAL_ROOT,LOCAL_ROOT + "/live"]:
+				base_url = preferred
+			else:
+				var demo_list := await request("list",{},0,LOCAL_ROOT)
+				var live_list := await request("list",{},0,LOCAL_ROOT+"/live")
+				if token != generation:
+					return
+				var demo_last := newest(demo_list.get("projects",[]))
+				var live_last := newest(live_list.get("projects",[]))
+				if not live_last.is_empty() and (demo_last.is_empty() or str(live_last.get("updated_at","")) >= str(demo_last.get("updated_at",""))):
+					base_url = LOCAL_ROOT+"/live"
+		server_kind = "LIVE" if base_url.ends_with("/live") else "DEMO"
+	await restore_recent()
+	await load_models()
+
+func restore_recent() -> void:
+	var token := generation
+	var remembered: String = settings_file().get_value("recent",base_url.sha256_text(),"")
+	if not remembered.is_empty():
+		var state := await request("status",{},0,"",remembered)
+		if token != generation:
+			return
+		if state.has("project_id"):
+			await restore({"project_id":remembered,"selected_idea":state.get("title",""),"status":state.status})
+			return
+	var listing := await request("list")
+	if token != generation:
+		return
+	var item := newest(listing.get("projects",[]))
+	if not item.is_empty():
+		await restore(item)
+
+func select_server(url: String, resume_recent := false) -> void:
 	mode = 2
 	base_url = url
 	available.clear()
@@ -57,13 +132,15 @@ func select_server(url: String) -> void:
 	server_kind = ""
 	clear()
 	await load_models()
+	if resume_recent and id.is_empty():
+		await restore_recent()
 
 func configure(next_mode: int, url: String) -> void:
 	desktop_root = ""
 	desktop_live = false
 	mode = next_mode
 	base_url = url.strip_edges().trim_suffix("/")
-	var settings := ConfigFile.new()
+	var settings := settings_file()
 	settings.set_value("connection","url",base_url)
 	settings.set_value("connection","mode",mode)
 	settings.save(SETTINGS)
@@ -81,6 +158,9 @@ func clear() -> void:
 	progress = 0
 	tasks.clear()
 	development = {}
+	agenda = {}
+	agenda_checked = false
+	checking_agenda = false
 	assessment = null
 	current_query = ""
 	results.clear()
@@ -96,19 +176,25 @@ func clear() -> void:
 	reset.emit()
 	changed.emit()
 
-func request(route: String, body := {}, after := 0) -> Dictionary:
+func request(route: String, body := {}, after := 0, on_server := "", for_id := "") -> Dictionary:
 	if mode != 2:
 		return demo.request(route,id,body,mode==1,after)
-	var path := "/projects/"+id+"/"+route
+	var project_id := for_id if for_id else id
+	var path := "/projects/"+project_id.uri_encode()+"/"+route
+	var headers := ["Content-Type: application/json"]
 	match route:
 		"models": path = "/models"
 		"list","new": path = "/projects"
 		"events": path += "?after_id=%d&limit=100" % after
+		"agenda_check":
+			path = "/projects/"+project_id.uri_encode()+"/agenda"
+			headers.append("X-Office-Action: agenda")
+		"development/retry": headers.append("X-Office-Action: develop")
 	var client := HTTPRequest.new()
 	add_child(client)
 	client.timeout = 600 if route.begins_with("development") or route == "finance/actuals" else 12
-	var method := HTTPClient.METHOD_POST if body or route == "retry" else HTTPClient.METHOD_GET
-	var code := client.request(base_url+path,["Content-Type: application/json"],method,JSON.stringify(body) if body else "")
+	var method := HTTPClient.METHOD_POST if body or route in ["retry","agenda_check"] else HTTPClient.METHOD_GET
+	var code := client.request((on_server if on_server else base_url)+path,headers,method,JSON.stringify(body) if body else "")
 	if code != OK:
 		client.queue_free()
 		return {"fault":"주소를 확인하세요. "+error_string(code)}
@@ -199,6 +285,7 @@ func submit(route: String, payload: Dictionary) -> void:
 		changed.emit()
 		return
 	id = data.project_id
+	remember_project()
 	status = data.get("status","queued")
 	if route.begins_with("finance/"):
 		finance_flow = {}
@@ -212,11 +299,33 @@ func submit(route: String, payload: Dictionary) -> void:
 func restore(item: Dictionary) -> void:
 	clear()
 	id = item.project_id
-	title = item.selected_idea if item.selected_idea else "아이디어 탐색"
+	title = str(item.get("selected_idea")) if item.get("selected_idea") else str(item.get("prompt","아이디어 탐색"))
 	status = item.status
+	remember_project()
 	restoring = true
 	changed.emit()
-	poll()
+	var token := generation
+	await poll()
+	if token == generation and mode == 2 and not agenda.is_empty():
+		reopened.emit()
+
+func fetch_agenda(check := false) -> void:
+	if mode != 2 or id.is_empty() or checking_agenda:
+		return
+	var token := generation
+	checking_agenda = true
+	var data := await request("agenda_check" if check else "agenda")
+	if token != generation:
+		return
+	checking_agenda = false
+	if data.has("tasks"):
+		agenda_checked = agenda_checked or check
+		if data != agenda:
+			agenda = data
+			changed.emit()
+		if not syncing and (data.project_status != status or data.build_status != development.get("status","") or int(data.build_step) != int(development.get("step",0))):
+			updated = ""
+			poll.call_deferred()
 
 func poll() -> void:
 	if syncing or busy or id.is_empty():
@@ -285,5 +394,9 @@ func sync_state(token: int) -> void:
 	if token != generation or failed(counts,"usage"):
 		return
 	usage = counts
+	if mode == 2 and not agenda_checked:
+		await fetch_agenda(true)
+		if token != generation:
+			return
 	updated = Time.get_time_string_from_system()
 	error = ""

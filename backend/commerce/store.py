@@ -48,7 +48,7 @@ def is_apparel(topic):
     return apparel(topic) and not game_request(topic)
 
 
-def ensure(db, sid, storefront=None, draft=False):
+def ensure(db, sid, storefront=None, draft=False, preserve_catalog=False):
     """Seed each shop once. Later report reruns leave inventory and orders intact."""
     shop = db.execute("SELECT * FROM shops WHERE id=?", (sid,)).fetchone()
     if shop:
@@ -68,7 +68,7 @@ def ensure(db, sid, storefront=None, draft=False):
     name = name or "NOL STUDIO"
     edited = storefront.get("request") == "상품 구성 변경"
     specific = any(word in topic for word in ("후드", "티셔츠", "데님", "원피스", "니트", "맨투맨", "청바지", "셔츠"))
-    use_samples = not (edited or specific)
+    use_samples = not (edited or specific or (preserve_catalog and storefront.get("products")))
     db.execute("INSERT INTO shops(id,name,headline,introduction,showcase) VALUES(?,?,?,?,?)",
                (sid, name, "매일 입는 옷, 오래 남는 취향.",
                 "담백한 색과 편안한 실루엣으로 완성한 첫 컬렉션입니다.", int(use_samples)))

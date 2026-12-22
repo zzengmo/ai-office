@@ -95,6 +95,14 @@ CREATE TABLE IF NOT EXISTS shop_orders (
 );
 CREATE INDEX IF NOT EXISTS shop_orders_shop ON shop_orders(shop_id, created_at);
 
+CREATE TABLE IF NOT EXISTS office_daily_checks (
+    project_id TEXT NOT NULL REFERENCES projects(project_id),
+    day TEXT NOT NULL,
+    checked_at TEXT NOT NULL,
+    snapshot TEXT NOT NULL,
+    PRIMARY KEY(project_id, day)
+);
+
 CREATE TABLE IF NOT EXISTS shop_order_items (
     order_id TEXT NOT NULL REFERENCES shop_orders(id),
     variant_id TEXT NOT NULL REFERENCES shop_variants(id),

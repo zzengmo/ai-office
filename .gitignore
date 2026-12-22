@@ -11,6 +11,7 @@ __pycache__/
 AI_Jaemoo/demo_result.json
 backend/data/shorts/
 backend/data/shop_trial/
+backend/data/prototypes/
 *.db.lock
 youtube-client*.json
 youtube-token*.json

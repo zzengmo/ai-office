@@ -224,7 +224,27 @@ def photos_at(path):
     return {}
 
 
-def create(database,pid,path,model,raw,previous,request,progress,remember,references=None,visual_review=False):
+def read_checkpoint(checkpoint):
+    if checkpoint and checkpoint.is_file():
+        try:
+            data=json.loads(checkpoint.read_bytes())
+            if isinstance(data,dict) and data.get("format")==1:
+                return data
+        except (OSError,ValueError):
+            pass
+    return {"format":1}
+
+
+def save_checkpoint(checkpoint,state,**values):
+    state.update(values)
+    if checkpoint:
+        checkpoint.parent.mkdir(parents=True,exist_ok=True)
+        temp=checkpoint.with_suffix(".tmp")
+        temp.write_text(json.dumps(state,ensure_ascii=False),encoding="utf8")
+        temp.replace(checkpoint)
+
+
+def create(database,pid,path,model,raw,previous,request,progress,remember,references=None,visual_review=False,checkpoint=None):
     from .runtime import clean
     goal=dict(topic=clean(raw["topic"]),original=clean(raw.get("original","")),features=model["features"],audience=model["audience"],
               request=clean(request),previous=history(previous) if previous else {})
@@ -240,25 +260,39 @@ def create(database,pid,path,model,raw,previous,request,progress,remember,refere
         photos = {key: data for frame in references.values() for key, data in frame.photos.items()}
     if photos:
         goal["photo_assets"] = list(photos)
+    saved=read_checkpoint(checkpoint)
     progress(2)
-    spec=ask(database,pid,Spec,PLANNER,goal)
+    if saved.get("spec"):
+        spec=Spec.model_validate(saved["spec"])
+        remember("제품 기획","저장된 설계 재사용",spec.purpose)
+    else:
+        spec=ask(database,pid,Spec,PLANNER,goal)
+        save_checkpoint(checkpoint,saved,spec=spec.model_dump())
+        remember("제품 기획","요구사항 확정",spec.purpose)
     path.mkdir(parents=True)
     for role, frame in (references or {}).items():
         (path/f"reference-{role}.png").write_bytes(frame.png)
     (path/"requirements.json").write_text(spec.model_dump_json(indent=2),encoding="utf8")
-    remember("제품 기획","요구사항 확정",spec.purpose)
     model.update(scope=spec.requirements,brand=spec.title,pitch=spec.purpose)
-    repairs=[]
-    payload=dict(goal=goal,spec=spec.model_dump())
+    repairs=saved.get("repairs",[])
+    feedback=saved.get("feedback",{})
+    payload=dict(goal=goal,spec=spec.model_dump(),**feedback)
     rendered_files = ("body.html","style.css","app.js","index.html","preview.png","mobile.png",
                       "preview-lower.png","mobile-lower.png")
-    review = None
+    review = saved.get("review")
     fallback = None
-    for attempt in range(3):
+    baseline=saved.get("baseline")
+    first_attempt=saved.get("attempt",0)
+    for attempt in range(first_attempt,3):
         progress(3 if not attempt else 5)
         code=None
         try:
-            code=ask(database,pid,Code,PROGRAMMER+(VISUAL if images or photos else ""),payload,images)
+            if attempt==first_attempt and saved.get("code"):
+                code=Code.model_validate(saved["code"])
+                remember("개발","저장된 소스 재사용",code.changes)
+            else:
+                code=ask(database,pid,Code,PROGRAMMER+(VISUAL if images or photos else ""),payload,images)
+                save_checkpoint(checkpoint,saved,attempt=attempt,code=code.model_dump())
             progress(4)
             html=page(code,spec,model,photos)
             progress(5)
@@ -284,15 +318,21 @@ def create(database,pid,path,model,raw,previous,request,progress,remember,refere
                 except (RuntimeError, ValueError):
                     findings = []
                     review = dict(status="unavailable",findings=[])
-                model["visual_review"] = review
                 if findings and attempt < 2:
                     fallback = (code,tests,{file:(path/file).read_bytes() for file in rendered_files if (path/file).exists()})
+                    baseline=code.model_dump()
                     remember("시각 검토","수정 요청"," · ".join(f["observation"] for f in findings))
-                    payload.update(visual_findings=findings,previous_code=code.model_dump())
+                    feedback=dict(visual_findings=findings,previous_code=baseline)
+                    payload.update(feedback)
                     payload["goal"]={k:v for k,v in goal.items() if k!="previous"}
+                    save_checkpoint(checkpoint,saved,attempt=attempt+1,code=None,review=review,
+                                    baseline=baseline,feedback=feedback)
                     continue
-            if fallback:
-                review["status"]="revision_checked"
+                save_checkpoint(checkpoint,saved,review=review)
+            if review:
+                if baseline:
+                    review["status"]="revision_checked"
+                model["visual_review"]=review
             used = {key: photos[key] for _, key in validate(code, photos)}
             if used:
                 (path/"assets.json").write_text(json.dumps(used),encoding="utf8")
@@ -300,7 +340,7 @@ def create(database,pid,path,model,raw,previous,request,progress,remember,refere
             remember("품질 검수","검수 통과"," · ".join(tests))
             return repairs,tests
         except (ValueError,subprocess.TimeoutExpired,RuntimeError) as error:
-            if isinstance(error,RuntimeError) and not fallback:
+            if isinstance(error,RuntimeError) and not baseline:
                 raise
             issue=clean(str(error).replace(str(path),""))[:410]
             repairs.append(issue)
@@ -314,12 +354,28 @@ def create(database,pid,path,model,raw,previous,request,progress,remember,refere
                     if used:
                         (path/"assets.json").write_text(json.dumps(used),encoding="utf8")
                     review["status"]="functional_fallback"
+                    model["visual_review"]=review
                     remember("품질 검수","기능 검수본 복원","시각 수정본은 조작 검사를 통과하지 못했습니다.")
                     return repairs,tests
+                if baseline:
+                    restored=Code.model_validate(baseline)
+                    html=page(restored,spec,model,photos)
+                    for file,data in (("body.html",restored.html),("style.css",restored.css),
+                                      ("app.js",restored.javascript),("index.html",html)):
+                        (path/file).write_text(data,encoding="utf8")
+                    tests=test(path)
+                    used={key:photos[key] for _,key in validate(restored,photos)}
+                    if used:
+                        (path/"assets.json").write_text(json.dumps(used),encoding="utf8")
+                    review["status"]="functional_fallback"
+                    model["visual_review"]=review
+                    remember("품질 검수","기능 검수본 복원","저장된 초안을 브라우저에서 재검증했습니다.")
+                    return repairs,tests
                 raise RuntimeError("세 번의 제작·검수 실패 · "+issue[:200]) from error
-            payload.update(error=issue,previous_code=code.model_dump() if code else None,
-                           prior_failures=repairs[:-1])
+            feedback.update(error=issue,previous_code=code.model_dump() if code else None,prior_failures=repairs[:-1])
+            payload.update(feedback)
             payload["goal"]={k:v for k,v in goal.items() if k!="previous"}
+            save_checkpoint(checkpoint,saved,attempt=attempt+1,code=None,feedback=feedback,repairs=repairs)
 
 
 def page(code,spec,model,assets=None):

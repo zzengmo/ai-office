@@ -101,25 +101,44 @@ class WorkflowRunner:
         self.handlers = dict(handlers)
         self.designer = None
 
-    def recover_interrupted(self):
+    def recover_interrupted(self, mode=None):
+        """Recover work queued before shutdown and safe local interruptions."""
         with self.database.connection() as db:
             pending = db.execute("""
-                SELECT p.project_id, t.task_id, t.task_key FROM projects p
+                SELECT p.project_id, t.task_id, t.task_key, t.status AS task_status,
+                       json_extract(m.payload,'$') AS mode,
+                       json_extract(r.payload,'$.task_id') AS replayed
+                FROM projects p
                 JOIN tasks t ON t.project_id=p.project_id
+                LEFT JOIN office_notes m ON m.project_id=p.project_id AND m.kind='mode'
+                LEFT JOIN office_notes r ON r.project_id=p.project_id AND r.kind='workflow_recovery'
                 WHERE p.status IN ('running','discovering','queued')
                   AND t.status IN ('running','queued')
                 ORDER BY t.status='running' DESC, t.task_id
             """).fetchall()
-        recovered = set()
+        recovered, scheduled = set(), []
         for row in pending:
-            if row["project_id"] in recovered:
+            pid = row["project_id"]
+            if pid in recovered:
                 continue
-            recovered.add(row["project_id"])
-            self._save_failure(**dict(row), message="서버가 종료되어 중단됐습니다. 저장된 단계부터 재시도하세요.")
-        with self.database.transaction() as db:
-            db.execute("""UPDATE office_notes SET payload=json_set(payload,
-                '$.status','failed','$.label','제작 중단')
-                WHERE kind='build' AND json_extract(payload,'$.status') IN ('queued','running')""")
+            recovered.add(pid)
+            if mode and row["mode"] and row["mode"]!=mode:
+                continue
+            if row["mode"] in ("LIVE","DEMO") and row["task_status"]=="queued":
+                scheduled.append(pid)
+                continue
+            if row["mode"]=="DEMO" and row["task_id"]!=row["replayed"]:
+                with self.database.transaction() as db:
+                    db.execute("UPDATE tasks SET status='queued', started_at=NULL, message='마지막 단계 이어서 실행' WHERE task_id=?",
+                               (row["task_id"],))
+                    db.execute("UPDATE projects SET status='queued' WHERE project_id=?",(pid,))
+                    db.execute("INSERT OR REPLACE INTO office_notes VALUES(?, 'workflow_recovery', ?)",
+                               (pid,json.dumps(dict(task_id=row["task_id"]))))
+                scheduled.append(pid)
+            else:
+                self._save_failure(project_id=pid,task_id=row["task_id"],task_key=row["task_key"],
+                    message="서버가 종료되어 중단됐습니다. 완료 기록을 유지하고 이 단계부터 이어갈 수 있습니다.")
+        return scheduled
 
     def _validate_input(self, item):
         if not item.input["prompt"].strip() or not item.project_id:
@@ -654,9 +673,9 @@ class WorkflowRunner:
                 "approval_version": flow["approval_version"],
             }
 
-    def run_project(self, project_id: str) -> None:
+    def run_project(self, project_id: str, stop=None) -> None:
         """Run eligible tasks serially; discovery pauses for user confirmation."""
-        while True:
+        while stop is None or not stop.is_set():
             claimed = self._claim_next_task(project_id)
             if claimed is None:
                 return
@@ -722,8 +741,12 @@ class WorkflowRunner:
             if task_key == "discover":
                 return
             if task_key == "report":
-                from backend.development.runtime import run_delivery
-                run_delivery(self.database, project_id, designer=self.designer, background=True)
+                if stop is not None and stop.is_set():
+                    return
+                from backend.development.runtime import run_delivery, saved_request
+                with self.database.connection() as db:
+                    options = saved_request(db,project_id)
+                run_delivery(self.database, project_id, designer=self.designer, background=True, **options)
                 return
 
     @staticmethod
@@ -935,6 +958,7 @@ class WorkflowRunner:
                     task_id,
                 ),
             )
+            connection.execute("DELETE FROM office_notes WHERE project_id=? AND kind='workflow_recovery'",(project_id,))
             _insert_event(
                 connection,
                 project_id=project_id,
@@ -992,8 +1016,8 @@ class WorkflowRunner:
                 delivery = current(connection, project_id)
                 note(connection, project_id, "build", dict(step=0, status="queued",
                      label="보고서 저장 · 제작 대기", version=delivery.get("version")))
-                connection.execute("DELETE FROM office_notes WHERE project_id=? AND kind='delivery_request'",
-                                   (project_id,))
+                note(connection, project_id, "delivery_request", dict(
+                     version=delivery.get("version",0),checkpoint_id=uuid.uuid4().hex))
                 _insert_event(
                     connection,
                     project_id=project_id,
